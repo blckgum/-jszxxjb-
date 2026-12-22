@@ -11,67 +11,84 @@
       }
       body {
         margin: 0;
-        background: #edeef2;
+        background: #f6f4f4;
         font:
-          15px "PingFang SC",
+          14px/1.5 "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei",
           sans-serif;
-        color: #282933;
+        color: #292326;
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 60px;
+        gap: 56px;
         height: 100vh;
+        padding: 16px;
       }
       section {
-        width: 220px;
+        width: 240px;
+      }
+      .sim-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 10px;
+      }
+      .sim-brand img {
+        width: 40px;
+        height: 40px;
+        border-radius: 11px;
       }
       h1 {
-        font-size: 26px;
-        margin: 0 0 8px;
-      }
-      img {
-        vertical-align: middle;
-        margin-right: 10px;
-        width: 36px;
+        font-size: 24px;
+        margin: 0;
+        letter-spacing: 0.4px;
       }
       p {
         font-size: 13px;
-        line-height: 1.7;
-        color: #666b7b;
+        line-height: 1.65;
+        color: #62585d;
+        margin: 8px 0 14px;
       }
       button,
       select {
         font: inherit;
         color: inherit;
         display: block;
-        border: 1px solid #dddfe6;
+        border: 1px solid #e3dcdd;
         width: 100%;
         border-radius: 12px;
-        padding: 12px 16px;
-        margin: 10px 0;
+        padding: 11px 14px;
+        margin: 9px 0;
         text-align: left;
         cursor: pointer;
-        background: white;
+        background: #ffffff;
+        transition: all 0.16s ease;
       }
-      button:hover,
+      button:hover {
+        border-color: #e4c3ca;
+        background: #faf8f8;
+      }
       button.active {
-        color: #cd3034;
-        border-color: #e9635d;
-        background: #fff7f5;
+        color: #6e1a2a;
+        border-color: #8b2638;
+        background: #f5e6e9;
+        font-weight: 600;
       }
       aside {
         position: relative;
       }
       iframe {
         transform-origin: top left;
-        background: white;
-        border: 8px solid #222328;
+        background: #f6f4f4;
+        border: 8px solid #292326;
         border-radius: 36px;
         box-shadow:
-          0 20px 50px #181a2b33,
-          0 0 0 2px #797a82;
+          0 22px 54px rgba(41, 35, 38, 0.2),
+          0 0 0 2px #8c8287;
       }
       @media (max-width: 730px) {
+        body {
+          padding: 0;
+        }
         section {
           display: none;
         }
@@ -92,7 +109,10 @@
   </head>
   <body>
     <section>
-      <h1><img src="/static/logo.svg" alt="" />红柳云</h1>
+      <div class="sim-brand">
+        <img src="/static/logo.svg" alt="" />
+        <h1>红柳云</h1>
+      </div>
       <p>上海市金山中学<br />新疆学生智慧管理系统</p>
       <select aria-label="切换手机尺寸">
         <option value="390,844">手机 390 × 844</option>
@@ -101,9 +121,9 @@
       </select>
       <div hidden id="roles">
         <p>切换演示身份</p>
-        <button data-id="teacher">教师端</button
-        ><button data-id="student">学生端</button
-        ><button data-id="admin">管理员端</button>
+        <button data-id="teacher">教师端</button>
+        <button data-id="student">学生端</button>
+        <button data-id="admin">管理员端</button>
         <p>演示数据仅供体验，请勿录入真实学生信息。</p>
       </div>
     </section>
