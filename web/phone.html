@@ -2,29 +2,91 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>红柳云 · 手机模拟器</title>
-    <link rel="icon" href="/static/logo.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>红柳云 · 设备模拟器（手机 / 华为擎云 C5e 平板）</title>
+    <link rel="icon" type="image/png" href="/static/emblem.png" />
     <style>
+      :root {
+        --sim-bg: #f6f4f4;
+        --sim-surface: #ffffff;
+        --sim-subtle: #faf8f8;
+        --sim-border: #e3dcdd;
+        --sim-text: #292326;
+        --sim-muted: #62585d;
+        --sim-dim: #8c8287;
+        --sim-active-bg: #f5e6e9;
+        --sim-active-fg: #6e1a2a;
+        --sim-active-bd: #8b2638;
+        --sim-hover-bd: #e4c3ca;
+        --sim-bezel: #292326;
+        --sim-ring: #8c8287;
+        --sim-shadow: 0 22px 54px rgba(41, 35, 38, 0.2);
+        --sim-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2362585d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-sim-mode="light"]) {
+          --sim-bg: #121012;
+          --sim-surface: #1b1719;
+          --sim-subtle: #231e21;
+          --sim-border: #322b2f;
+          --sim-text: #f3ecee;
+          --sim-muted: #c6b9bf;
+          --sim-dim: #a3969c;
+          --sim-active-bg: #381d24;
+          --sim-active-fg: #facad3;
+          --sim-active-bd: #d4586e;
+          --sim-hover-bd: #592c37;
+          --sim-bezel: #090809;
+          --sim-ring: #463c42;
+          --sim-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
+          --sim-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c6b9bf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+        }
+      }
+      :root[data-sim-mode="dark"] {
+        --sim-bg: #121012;
+        --sim-surface: #1b1719;
+        --sim-subtle: #231e21;
+        --sim-border: #322b2f;
+        --sim-text: #f3ecee;
+        --sim-muted: #c6b9bf;
+        --sim-dim: #a3969c;
+        --sim-active-bg: #381d24;
+        --sim-active-fg: #facad3;
+        --sim-active-bd: #d4586e;
+        --sim-hover-bd: #592c37;
+        --sim-bezel: #090809;
+        --sim-ring: #463c42;
+        --sim-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
+        --sim-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c6b9bf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+        color-scheme: dark;
+      }
+      :root[data-sim-mode="light"] {
+        color-scheme: light;
+      }
       * {
         box-sizing: border-box;
       }
       body {
         margin: 0;
-        background: #f6f4f4;
+        background: var(--sim-bg);
         font:
           14px/1.5 "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei",
           sans-serif;
-        color: #292326;
+        color: var(--sim-text);
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 56px;
-        height: 100vh;
+        gap: 40px;
+        min-height: 100vh;
+        min-height: 100dvh;
         padding: 16px;
+        transition: background-color 0.2s ease, color 0.2s ease;
       }
       section {
-        width: 240px;
+        width: 272px;
+        flex-shrink: 0;
       }
       .sim-brand {
         display: flex;
@@ -33,9 +95,10 @@
         margin-bottom: 10px;
       }
       .sim-brand img {
-        width: 40px;
-        height: 40px;
-        border-radius: 11px;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        display: block;
       }
       h1 {
         font-size: 24px;
@@ -45,7 +108,7 @@
       p {
         font-size: 13px;
         line-height: 1.65;
-        color: #62585d;
+        color: var(--sim-muted);
         margin: 8px 0 14px;
       }
       button,
@@ -53,37 +116,84 @@
         font: inherit;
         color: inherit;
         display: block;
-        border: 1px solid #e3dcdd;
+        border: 1px solid var(--sim-border);
         width: 100%;
         border-radius: 12px;
-        padding: 11px 14px;
-        margin: 9px 0;
+        padding: 10px 12px;
+        margin: 8px 0;
         text-align: left;
         cursor: pointer;
-        background: #ffffff;
-        transition: all 0.16s ease;
+        background: var(--sim-surface);
+        transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
       }
-      button:hover {
-        border-color: #e4c3ca;
-        background: #faf8f8;
+      select {
+        display: inline-block;
+        width: 100%;
+        font-size: 13px;
+        height: 42px;
+        line-height: 40px;
+        padding: 0 34px 0 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        appearance: none;
+        -webkit-appearance: none;
+        background-image: var(--sim-arrow);
+        background-repeat: no-repeat;
+        background-position: right 10px center;
+        background-size: 16px 16px;
+      }
+      select::picker-icon {
+        display: none;
+      }
+      button:hover,
+      select:hover {
+        border-color: var(--sim-hover-bd);
+        background-color: var(--sim-subtle);
       }
       button.active {
-        color: #6e1a2a;
-        border-color: #8b2638;
-        background: #f5e6e9;
+        color: var(--sim-active-fg);
+        border-color: var(--sim-active-bd);
+        background: var(--sim-active-bg);
         font-weight: 600;
+      }
+      .sim-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      #rotate {
+        width: auto;
+        white-space: nowrap;
+        text-align: center;
+        padding: 10px 12px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .sim-size-label {
+        display: block;
+        font-size: 12px;
+        color: var(--sim-dim);
+        margin: 2px 0 8px;
+        font-variant-numeric: tabular-nums;
       }
       aside {
         position: relative;
+        flex-shrink: 0;
       }
       iframe {
         transform-origin: top left;
-        background: #f6f4f4;
-        border: 8px solid #292326;
-        border-radius: 36px;
+        background: var(--sim-bg);
+        border: 8px solid var(--sim-bezel);
+        border-radius: 28px;
         box-shadow:
-          0 22px 54px rgba(41, 35, 38, 0.2),
-          0 0 0 2px #8c8287;
+          var(--sim-shadow),
+          0 0 0 2px var(--sim-ring);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        body, button, select {
+          transition: none;
+        }
       }
       @media (max-width: 730px) {
         body {
@@ -110,23 +220,34 @@
   <body>
     <section>
       <div class="sim-brand">
-        <img src="/static/logo.svg" alt="" />
+        <img src="/static/emblem.png" alt="上海市金山中学校徽" />
         <h1>红柳云</h1>
       </div>
       <p>上海市金山中学<br />新疆学生智慧管理系统</p>
-      <select aria-label="切换手机尺寸">
+      <select aria-label="切换设备尺寸">
         <option value="390,844">手机 390 × 844</option>
         <option value="360,800">手机 360 × 800</option>
         <option value="430,932">手机 430 × 932</option>
+        <option value="1280,800">擎云 C5e 11" 横屏 (1.5x)</option>
+        <option value="800,1280">擎云 C5e 11" 竖屏 (1.5x)</option>
+        <option value="1333,800">擎云 C5e 10.4" 横屏 (1.5x)</option>
+        <option value="800,1333">擎云 C5e 10.4" 竖屏 (1.5x)</option>
+        <option value="960,600">擎云 C5e 11" 横屏 (2x)</option>
+        <option value="600,960">擎云 C5e 11" 竖屏 (2x)</option>
       </select>
+      <div class="sim-row">
+        <span class="sim-size-label" id="dim-label">390 × 844 px</span>
+        <span style="flex:1;"></span>
+        <button type="button" id="rotate" aria-label="横竖屏旋转">旋转横竖屏</button>
+      </div>
       <div hidden id="roles">
         <p>切换演示身份</p>
-        <button data-id="teacher">教师端</button>
-        <button data-id="student">学生端</button>
-        <button data-id="admin">管理员端</button>
+        <button type="button" data-id="teacher">教师端</button>
+        <button type="button" data-id="student">学生端</button>
+        <button type="button" data-id="admin">管理员端</button>
         <p>演示数据仅供体验，请勿录入真实学生信息。</p>
       </div>
     </section>
-    <aside><iframe title="手机预览" src="/?phone=1"></iframe></aside>
+    <aside><iframe title="设备预览" src="/?phone=1"></iframe></aside>
   </body>
 </html>

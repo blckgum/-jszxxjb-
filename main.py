@@ -109,16 +109,18 @@ if __name__ == "__main__":
             parser.error("演示模式不支持初始化管理员")
         init(root)
         db = connect(root)
-        if db.execute("SELECT 1 FROM users WHERE role='admin'").fetchone():
-            parser.error("管理员已存在")
-        pwd = getpass.getpass("设置 admin 密码（12–128 位） ")
-        if not 12 <= len(pwd.strip()) <= 128 or pwd != getpass.getpass("确认密码 "):
-            parser.error("长度不足或两次密码不一致")
-        db.execute(
-            "INSERT INTO users(username,name,role,password) VALUES('admin','管理员','admin',?)",
-            (password_hash(pwd),),
-        )
-        db.close()
+        try:
+            if db.execute("SELECT 1 FROM users WHERE role='admin'").fetchone():
+                parser.error("管理员已存在")
+            pwd = getpass.getpass("设置 admin 密码（12–128 位） ")
+            if not 12 <= len(pwd.strip()) <= 128 or pwd != getpass.getpass("确认密码 "):
+                parser.error("长度不足或两次密码不一致")
+            db.execute(
+                "INSERT INTO users(username,name,role,password) VALUES('admin','管理员','admin',?)",
+                (password_hash(pwd),),
+            )
+        finally:
+            db.close()
     else:
         uvicorn.run(
             create_app(root, args.demo, secure=not args.demo),

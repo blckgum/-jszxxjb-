@@ -51,8 +51,9 @@ def sanitize(data, mime):
         ):
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             check(image.width * image.height <= 20000000, "图片像素过大", 413)
-            image.thumbnail((2200, 2200))
-            clean = ImageOps.exif_transpose(image).convert("RGB")
+            clean = ImageOps.exif_transpose(image)
+            clean.thumbnail((2200, 2200))
+            clean = clean.convert("RGB")
             out = io.BytesIO()
             clean.save(out, "JPEG", quality=88)
             return out.getvalue(), "image/jpeg"
@@ -68,7 +69,7 @@ def sanitize(data, mime):
 
 @router.post("/media", status_code=201)
 async def upload(request: Request, me: Staff, db: DB):
-    mime = request.headers.get("content-type")
+    mime = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
     check(
         mime in ("image/jpeg", "image/png", "image/webp", "video/mp4"),
         "不支持的格式",

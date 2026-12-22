@@ -1,7 +1,7 @@
 import json
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import Field, model_validator
 
 from accounts import DB, ID, Input, Staff, User, scope
@@ -75,6 +75,16 @@ class Article(Input):
         return self
 
 
+class ArticleEdit(Input):
+    title: str = Field(min_length=1, max_length=120)
+    subtitle: str = Field(default="", max_length=200)
+    body: str = Field(default="", max_length=100000)
+    questions: list[Question] | None = Field(default=None, max_length=80)
+    add_media: list[str] = Field(default_factory=list, max_length=9)
+    remove_media: list[str] = Field(default_factory=list, max_length=9)
+    deadline: int | None = None
+
+
 class Submission(Input):
     answers: list[str | list[str] | None] = Field(max_length=80)
 
@@ -131,7 +141,7 @@ def students(db: DB, me: Staff, q: str = "", offset: int = Query(0, ge=0, le=10*
             dict,
             db.execute(
                 f"""SELECT id,username,name,grade,room FROM users
-        WHERE {where} AND active AND role='student' AND (instr(name,?) OR instr(username,?))
+        WHERE {where} AND active AND role='student' AND (instr(lower(name),lower(?)) OR instr(lower(username),lower(?)))
         ORDER BY grade,room,id LIMIT 50 OFFSET ?""",
                 [*args, q, q, offset],
             ),
@@ -213,7 +223,7 @@ def home(db: DB, me: User):
 
 # Never serialize the recipient list, aggregate counts or answers of others to a student.
 def post_query(me, detail=False):
-    cols = "p.id,p.title,p.subtitle,p.kind,p.created,p.deadline,u.name AS publisher"
+    cols = "p.id,p.title,p.subtitle,p.kind,p.created,p.updated,p.deadline,u.name AS publisher"
     if detail:
         cols += ",p.body,p.questions"
     source = " FROM posts p JOIN users u ON u.id=p.author"
@@ -273,7 +283,10 @@ def get_post(db, me, pid):
     if result.get("answers"):
         result["answers"] = json.loads(result["answers"])
     result["media"] = list(
-        map(dict, db.execute("SELECT id,type FROM media WHERE post=?", (pid,)))
+        map(
+            dict,
+            db.execute("SELECT id,type FROM media WHERE post=? ORDER BY created,id", (pid,)),
+        )
     )
     return result
 
@@ -281,6 +294,96 @@ def get_post(db, me, pid):
 @router.get("/posts/{pid}")
 def detail(pid: ID, db: DB, me: User):
     return get_post(db, me, pid)
+
+
+@router.patch("/posts/{pid}")
+def edit_post(pid: ID, payload: ArticleEdit, request: Request, db: DB, me: Staff):
+    removed_ids = []
+    with write(db):
+        existing = get_post(db, me, pid)
+        is_form = existing["kind"] in FORMS
+        title = payload.title.strip()
+        check(title, "请填写标题", 422)
+
+        new_questions = existing["questions"]
+        if payload.questions is not None:
+            candidate = [q.model_dump() for q in payload.questions]
+            if candidate != existing["questions"]:
+                check(
+                    is_form and bool(candidate),
+                    "仅问卷和填报需要题目，且至少保留一道题目",
+                    422,
+                )
+                check(
+                    existing["submitted"] == 0,
+                    "已有学生提交，不可修改题目（可修改标题、正文或截止时间）",
+                    409,
+                )
+                new_questions = candidate
+
+        new_deadline = existing["deadline"]
+        if "deadline" in payload.model_fields_set:
+            if payload.deadline != existing["deadline"]:
+                if payload.deadline is not None:
+                    check(is_form, "仅问卷和填报支持设置截止时间", 422)
+                    check(
+                        now() < payload.deadline < 4102444800,
+                        "截止时间需晚于当前时间",
+                        422,
+                    )
+                new_deadline = payload.deadline
+
+        existing_media_ids = {m["id"] for m in existing["media"]}
+        remove_set = set(payload.remove_media) & existing_media_ids
+        add_list = list(dict.fromkeys(payload.add_media))
+        check(
+            len(existing_media_ids - remove_set) + len(add_list) <= 9,
+            "最多保留 9 个附件",
+            422,
+        )
+        check(
+            payload.body.strip()
+            or (existing_media_ids - remove_set)
+            or add_list
+            or new_questions,
+            "请填写正文或保留附件",
+            422,
+        )
+
+        for mid in remove_set:
+            deleted = db.execute(
+                "DELETE FROM media WHERE id=? AND owner=? AND post=?",
+                (mid, me["id"], pid),
+            )
+            if deleted.rowcount:
+                removed_ids.append(mid)
+        for mid in add_list:
+            linked = db.execute(
+                "UPDATE media SET post=? WHERE owner=? AND id=? AND post IS NULL",
+                (pid, me["id"], mid),
+            )
+            check(linked.rowcount, "附件无效或已使用", 422)
+
+        db.execute(
+            """UPDATE posts SET title=?,subtitle=?,body=?,questions=?,deadline=?,updated=?
+               WHERE id=? AND author=?""",
+            (
+                title,
+                payload.subtitle,
+                payload.body,
+                dump(new_questions),
+                new_deadline,
+                now(),
+                pid,
+                me["id"],
+            ),
+        )
+        audit(db, me["id"], "edit", pid)
+        updated = get_post(db, me, pid)
+
+    for mid in removed_ids:
+        (request.app.state.root / "media" / mid).unlink(missing_ok=True)
+    return updated
 
 
 def mark(db, uid, pid):
@@ -398,7 +501,7 @@ def message(payload: Message, db: DB, me: User):
             )
         fid = db.execute(
             "INSERT INTO feedback(student,teacher,title,body,created) VALUES(?,?,?,?,?)",
-            (me["id"], payload.teacher, payload.title, payload.body, ts),
+            (me["id"], payload.teacher, payload.title.strip(), payload.body, ts),
         ).lastrowid
     return {"id": fid}
 

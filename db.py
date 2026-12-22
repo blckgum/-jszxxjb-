@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS posts(
  id INTEGER PRIMARY KEY, author INTEGER NOT NULL REFERENCES users,
  kind TEXT NOT NULL, title TEXT NOT NULL, subtitle TEXT NOT NULL, body TEXT NOT NULL,
  questions TEXT NOT NULL, audience TEXT NOT NULL, created INTEGER NOT NULL, deadline INTEGER,
- total INTEGER NOT NULL, reads INTEGER NOT NULL DEFAULT 0, submitted INTEGER NOT NULL DEFAULT 0
+ total INTEGER NOT NULL, reads INTEGER NOT NULL DEFAULT 0, submitted INTEGER NOT NULL DEFAULT 0,
+ updated INTEGER
 );
 CREATE INDEX IF NOT EXISTS publications ON posts(author,id DESC);
 CREATE INDEX IF NOT EXISTS categories ON posts(kind,id DESC);
@@ -81,6 +82,9 @@ def init(root):
     try:
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
+        cols = {r[1] for r in db.execute("PRAGMA table_info(posts)")}
+        if "updated" not in cols:
+            db.execute("ALTER TABLE posts ADD COLUMN updated INTEGER")
     finally:
         db.close()
 

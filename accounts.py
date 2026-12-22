@@ -150,12 +150,17 @@ def logout(request: Request, response: Response, db: DB):
     db.execute(
         "DELETE FROM sessions WHERE digest=?", (digest(request.cookies.get("hly", "")),)
     )
-    response.delete_cookie("hly")
+    response.delete_cookie(
+        "hly",
+        httponly=True,
+        samesite="strict",
+        secure=request.app.state.secure,
+    )
     return {"ok": True}
 
 
 @router.post("/password")
-def change(payload: Change, db: DB, me=Depends(who)):
+def change(payload: Change, request: Request, response: Response, db: DB, me=Depends(who)):
     check(
         len(payload.new.strip()) >= 10 and payload.old != payload.new,
         "请使用不同的新密码",
@@ -173,6 +178,12 @@ def change(payload: Change, db: DB, me=Depends(who)):
         check(changed.rowcount, "密码已更新，请重新登录", 401)
         db.execute("DELETE FROM sessions WHERE uid=?", (me["id"],))
         audit(db, me["id"], "password", me["id"])
+    response.delete_cookie(
+        "hly",
+        httponly=True,
+        samesite="strict",
+        secure=request.app.state.secure,
+    )
     return {"ok": True}
 
 
@@ -181,7 +192,7 @@ def accounts(
     db: DB, me: Manager, q: str = "", offset: int = Query(default=0, ge=0, le=10**8)
 ):
     where, args = scope(me)
-    where += " AND (instr(name,?) OR instr(username,?))"
+    where += " AND (instr(lower(name),lower(?)) OR instr(lower(username),lower(?)))"
     args.extend([q, q])
     total = db.execute("SELECT count(*) FROM users WHERE " + where, args).fetchone()[0]
     rows = db.execute(
@@ -337,10 +348,11 @@ def batch(payload: Batch, db: DB, me: Manager):
         with HASH_WORKERS:
             for uid in ids:
                 pwd = "H" + secrets.token_urlsafe(12)
-                name = db.execute(
+                row = db.execute(
                     "SELECT username FROM users WHERE id=?", (uid,)
-                ).fetchone()[0]
-                credentials.append({"username": name, "password": pwd})
+                ).fetchone()
+                check(row, "不可操作此账号")
+                credentials.append({"username": row[0], "password": pwd})
             hashes = [password_hash(item["password"]) for item in credentials]
     with write(db):
         verify()
