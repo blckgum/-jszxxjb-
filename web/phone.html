@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>红柳云 · 手机模拟器</title>
+    <link rel="icon" href="/static/logo.svg" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #edeef2;
+        font:
+          15px "PingFang SC",
+          sans-serif;
+        color: #282933;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 60px;
+        height: 100vh;
+      }
+      section {
+        width: 220px;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 8px;
+      }
+      img {
+        vertical-align: middle;
+        margin-right: 10px;
+        width: 36px;
+      }
+      p {
+        font-size: 13px;
+        line-height: 1.7;
+        color: #666b7b;
+      }
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+        display: block;
+        border: 1px solid #dddfe6;
+        width: 100%;
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin: 10px 0;
+        text-align: left;
+        cursor: pointer;
+        background: white;
+      }
+      button:hover,
+      button.active {
+        color: #cd3034;
+        border-color: #e9635d;
+        background: #fff7f5;
+      }
+      aside {
+        position: relative;
+      }
+      iframe {
+        transform-origin: top left;
+        background: white;
+        border: 8px solid #222328;
+        border-radius: 36px;
+        box-shadow:
+          0 20px 50px #181a2b33,
+          0 0 0 2px #797a82;
+      }
+      @media (max-width: 730px) {
+        section {
+          display: none;
+        }
+        aside {
+          width: 100vw !important;
+          height: 100% !important;
+        }
+        iframe {
+          transform: none !important;
+          border: none;
+          border-radius: 0;
+          width: 100% !important;
+          height: 100% !important;
+        }
+      }
+    </style>
+    <script defer src="/static/phone.js"></script>
+  </head>
+  <body>
+    <section>
+      <h1><img src="/static/logo.svg" alt="" />红柳云</h1>
+      <p>上海市金山中学<br />新疆学生智慧管理系统</p>
+      <select aria-label="切换手机尺寸">
+        <option value="390,844">手机 390 × 844</option>
+        <option value="360,800">手机 360 × 800</option>
+        <option value="430,932">手机 430 × 932</option>
+      </select>
+      <div hidden id="roles">
+        <p>切换演示身份</p>
+        <button data-id="teacher">教师端</button
+        ><button data-id="student">学生端</button
+        ><button data-id="admin">管理员端</button>
+        <p>演示数据仅供体验，请勿录入真实学生信息。</p>
+      </div>
+    </section>
+    <aside><iframe title="手机预览" src="/?phone=1"></iframe></aside>
+  </body>
+</html>
