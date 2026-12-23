@@ -10,10 +10,46 @@ def seed(db):
             return
         # These public credentials are intentionally exclusive to the demo.
         for username, name, role, grade, room, manager, dept, titles in [
-            ("admin", "管理员", "admin", "", "", 1, "民族教育管理办公室", '["主任/副主任"]'),
-            ("teacher", "陈老师", "teacher", "", "", 1, "民族教育管理办公室", '["内派教师"]'),
-            ("teacher2", "林老师", "teacher", "高一", "1班", 0, "民族教育管理办公室", '["班主任"]'),
-            ("student", "林小禾", "student", "高一", "1班", 0, "新疆籍学生联合会", '["副部长"]'),
+            (
+                "admin",
+                "管理员",
+                "admin",
+                "",
+                "",
+                1,
+                "民族教育管理办公室",
+                '["主任/副主任"]',
+            ),
+            (
+                "teacher",
+                "陈老师",
+                "teacher",
+                "",
+                "",
+                1,
+                "民族教育管理办公室",
+                '["内派教师"]',
+            ),
+            (
+                "teacher2",
+                "林老师",
+                "teacher",
+                "高一",
+                "1班",
+                0,
+                "民族教育管理办公室",
+                '["班主任"]',
+            ),
+            (
+                "student",
+                "林小禾",
+                "student",
+                "高一",
+                "1班",
+                0,
+                "新疆籍学生联合会",
+                '["副部长"]',
+            ),
         ]:
             db.execute(
                 "INSERT INTO users(username,name,role,grade,room,manager,department,titles,password) VALUES(?,?,?,?,?,?,?,?,?)",
@@ -141,6 +177,7 @@ def seed(db):
                 teacher,
                 Article(
                     kind=kind,
+                    public=kind == "news",
                     title=title,
                     subtitle=subtitle,
                     body=body,

@@ -1,0 +1,13 @@
+{
+  "name": "hongliuyun-charts",
+  "private": true,
+  "scripts": {
+    "build": "esbuild charts.js --bundle --format=esm --minify --legal-comments=eof --target=es2018 --outfile=dist/charts.min.js && node licenses.cjs"
+  },
+  "dependencies": {
+    "echarts": "6.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

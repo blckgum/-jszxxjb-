@@ -1,5 +1,7 @@
 import argparse
+import asyncio
 import getpass
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
@@ -9,28 +11,54 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import accounts
+import live
 import media
 import publishing
+import push
 from db import connect, init, password_hash
+from storage import Storage
 
 BASE = Path(__file__).resolve().parent
 WEB = BASE / "web"
 
 
-def create_app(root, demo=False, secure=True):
+def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
     root = Path(root)
     init(root)
+    storage = storage or (Storage(root) if demo else Storage.from_env(root))
     db = connect(root)
     try:
-        media.prune(db, root)
+        media.prune(db, storage)
         if demo:
             from sample import seed
 
             seed(db)
     finally:
         db.close()
-    app = FastAPI(title="红柳云", docs_url=None, redoc_url=None, openapi_url=None)
+    if ntfy is None and not demo:
+        ntfy = push.Ntfy.from_env()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        worker = asyncio.create_task(ntfy.worker(root)) if ntfy else None
+        try:
+            yield
+        finally:
+            if worker:
+                worker.cancel()
+                await asyncio.gather(worker, return_exceptions=True)
+
+    app = FastAPI(
+        lifespan=lifespan,
+        title="红柳云",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    app.state.live = live.Hub()
+    app.state.ntfy = ntfy
     app.state.root = root
+    app.state.storage = storage
     app.state.secure = secure
 
     @app.exception_handler(RequestValidationError)
@@ -59,7 +87,7 @@ def create_app(root, demo=False, secure=True):
                 or int(size) > (media.MAX_VIDEO if upload else 1024 * 1024)
             ):
                 return JSONResponse({"detail": "请求过大"}, 413)
-            if request.method == "POST" and (
+            if request.method in ("POST", "PATCH", "PUT") and (
                 "content-length" not in request.headers
                 or "transfer-encoding" in request.headers
             ):
@@ -79,6 +107,8 @@ def create_app(root, demo=False, secure=True):
     app.include_router(accounts.router)
     app.include_router(publishing.router)
     app.include_router(media.router)
+    app.include_router(live.router)
+    app.include_router(push.router)
 
     @app.get("/api/config")
     def config():
@@ -92,6 +122,9 @@ def create_app(root, demo=False, secure=True):
     def phone():
         return FileResponse(WEB / "phone.html")
 
+    app.mount(
+        "/plugins", StaticFiles(directory=BASE / "assets" / "dist"), name="plugins"
+    )
     app.mount("/static", StaticFiles(directory=WEB), name="static")
     return app
 
@@ -99,6 +132,7 @@ def create_app(root, demo=False, secure=True):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--demo", action="store_true")
+    parser.add_argument("--open-browser", action="store_true")
     parser.add_argument("--init-admin", action="store_true")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=3000)
@@ -122,8 +156,20 @@ if __name__ == "__main__":
         finally:
             db.close()
     else:
+        if args.open_browser and (not args.demo or args.host != "127.0.0.1"):
+            parser.error("自动打开网页仅限本机演示")
+        application = create_app(root, args.demo, secure=not args.demo)
+        if args.open_browser:
+            import threading
+            import webbrowser
+
+            url = f"http://127.0.0.1:{args.port}/"
+            print("红柳云本机演示", url, "请勿录入真实学生资料。按 Ctrl+C 停止。")
+            timer = threading.Timer(1.5, webbrowser.open, args=[url])
+            timer.daemon = True
+            timer.start()
         uvicorn.run(
-            create_app(root, args.demo, secure=not args.demo),
+            application,
             host=args.host,
             port=args.port,
             proxy_headers=False,

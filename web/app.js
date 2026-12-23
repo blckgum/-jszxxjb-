@@ -437,7 +437,6 @@ const label = {
   todo: "我的待办",
   profile: "个人中心",
   settings: "设置",
-  about: "软件介绍",
   moderation: "信息管理",
 };
 const role = { student: "学生", teacher: "教师", admin: "管理员" };
@@ -1201,12 +1200,6 @@ function shell(tab, body, opts = {}) {
         ${sideNav}
         ${extraSideNav}
         ${btn(
-          "go:about",
-          `${icon("info")}<span class="nav-label-full">软件介绍</span><span class="nav-label-short">介绍</span>`,
-          "nav-btn nav-btn-subtle" + (tab === "about" ? " active" : ""),
-          `data-nav-key="about"${tab === "about" ? ' aria-current="page"' : ""}`,
-        )}
-        ${btn(
           "go:settings",
           `${icon("settings")}<span class="nav-label-full">设置</span><span class="nav-label-short">设置</span>`,
           "nav-btn nav-btn-subtle" + (tab === "settings" ? " active" : ""),
@@ -1362,7 +1355,7 @@ function loginView() {
         }
       </form>
     </div>
-    <footer class="login-foot">红柳云 · 上海市金山中学新疆籍学生智慧管理系统 · <button type="button" class="foot-link" data-action="go:about">软件介绍</button> · <button type="button" class="foot-link" data-action="go:settings">设置</button></footer>
+    <footer class="login-foot">红柳云 · 上海市金山中学新疆籍学生智慧管理系统 · <button type="button" class="foot-link" data-action="go:settings">设置</button></footer>
   </div>`;
   updateModeButtons();
 }
@@ -1518,7 +1511,6 @@ function profile() {
     <div class="flex" style="padding-top:8px;border-top:1px solid var(--border-color);">
       ${canManage() ? btn("go:accounts", `${icon("accounts")}<span>账号管理</span>`, "soft") : ""}
       ${canModerate() ? btn("go:moderation", `${icon("shield")}<span>信息管理</span>`, "soft") : ""}
-      ${btn("go:about", `${icon("info")}<span>软件介绍</span>`, "soft")}
       ${btn("go:settings", `${icon("settings")}<span>设置</span>`, "soft")}
       ${btn("go:password", "修改密码", "soft")}
       ${btn("logout", "退出登录", "danger-btn")}
@@ -1557,86 +1549,28 @@ function passwordView() {
   }
 }
 
-/* ---------------- ③-b 软件介绍（独立页面） & 外观设置 ---------------- */
+/* ---------------- ③-b 设置与关于 ---------------- */
 function aboutView() {
-  const features = [
-    { name: "通知与资讯分发", desc: "支持面向全体、按年级、按班级或个人发送公告与校园图文短片，自动统计已读进度。" },
-    { name: "问卷与填报工具", desc: "支持单选、多选、短答与长答题目及截止时间管理，实时生成汇总图表并导出 CSV。" },
-    { name: "实名一对一反馈", desc: "学生可直接选定新疆籍管理办公室或任课老师提交意见，教师端逐一回复且支持随时撤回。" },
-    { name: "信息管理与分级权限", desc: "按部门（新疆籍学生联合会 / 民族教育管理办公室）、多选职务及 7 项细粒度权限进行统筹审核。" },
-  ];
-  const credits = [
-    { role: "项目策划", name: "待补充", note: "需求梳理与产品规划" },
-    { role: "前端设计与开发", name: "待补充", note: "界面视觉与交互体验" },
-    { role: "后端与部署维护", name: "待补充", note: "服务架构与校园内网部署" },
-    { role: "支持单位", name: "上海市金山中学新疆籍学生管理办公室", note: "业务指导与场景共创", mark: "金", tag: "单位", verified: true },
-  ];
-  const body = `
-  <div class="settings-grid">
-    <section class="card stack">
-      <div class="settings-head">
-        ${icon("info")}
-        <div>
-          <h2>红柳云 · 软件介绍</h2>
-          <small class="muted">上海市金山中学新疆籍学生智慧管理系统</small>
-        </div>
-      </div>
-      <p class="muted" style="line-height:1.7;">红柳云面向上海市金山中学新疆籍师生与学生联合会打造，覆盖通知公告、校园资讯、问卷填报、问题反馈、信息审核与账号管理全流程，并针对华为擎云 C5e 平板横竖屏及弱网环境进行了专项适配。</p>
-      <div class="about-feature-grid">
-        ${features
-          .map(
-            (f) => `<div class="about-feature-item">
-              <b>${esc(f.name)}</b>
-              <small>${esc(f.desc)}</small>
-            </div>`,
-          )
-          .join("")}
-      </div>
-    </section>
-
-    <section class="card stack">
-      <div class="settings-head">
-        ${icon("sparkles")}
-        <div>
-          <h2>策划与创作者</h2>
-          <small class="muted">后续将在此补充项目策划与制作成员信息</small>
-        </div>
-      </div>
-      <div class="credits-list">
-        ${credits
-          .map(
-            (c) => `<div class="credit-item${c.verified ? " is-filled" : ""}">
-              <span class="credit-avatar" aria-hidden="true">${esc(c.mark || (c.verified ? "金" : "+"))}</span>
-              <div class="credit-info">
-                <b>${esc(c.name)}</b>
-                <small>${esc(c.role)} · ${esc(c.note)}</small>
-              </div>
-              <span class="state${c.verified ? " done" : ""}">${esc(c.tag || (c.verified ? "单位" : "预留"))}</span>
-            </div>`,
-          )
-          .join("")}
-      </div>
-    </section>
-  </div>`;
-
-  if (!me) {
-    root.innerHTML = `
-    <div class="login-shell settings-guest-shell">
-      <div class="settings-guest-wrap">
-        <div class="settings-guest-bar">
-          ${btn("back:login", `${icon("back")}<span>返回登录</span>`, "back-btn")}
-          <b>软件介绍</b>
-          <span class="space"></span>
-          ${btn("go:settings", `${icon("settings")}<span>设置</span>`, "soft")}
-          ${btn("mode", modeIcon(), "mode-btn")}
-        </div>
-        ${body}
-      </div>
-    </div>`;
-    updateModeButtons();
-  } else {
-    shell("about", body, { title: "软件介绍", back: "home" });
-  }
+  root.innerHTML = `
+  <link rel="stylesheet" href="/static/about.css">
+  <main class="hly-about">
+    <header><button type="button" data-action="close-about" aria-label="返回设置">${icon("back")}关于</button></header>
+    <article>
+      <img width="48" height="48" src="/static/about-logo.svg" alt="红柳云">
+      <h1>学生智慧管理系统</h1>
+      <p lang="en">Smart Student Management System</p>
+      <p class="about-intro">本系统致力于通过数字化、信息化与智能化技术，构建高效、便捷、安全的学生综合管理平台。系统集学生信息管理、考勤记录、通知发布、活动管理及数据统计等功能于一体，优化日常管理流程，提升校园管理效率，推动学生管理工作的数字化转型。</p>
+      <p><b>策划</b>　28届王睿、罗玉英老师</p>
+      <p><b>作者</b>　28届武治宇、28届彭梓轩</p>
+      <small>由金山中学民族教育管理办公室监制</small>
+      <footer>
+        <h2>技术支持</h2>
+        <div><img src="/static/vendor/openai.svg" alt="ChatGPT"><b>OpenAI</b></div>
+        <div><img src="/static/vendor/gemini-color.svg" alt="Gemini"><b>Google</b></div>
+      </footer>
+    </article>
+  </main>`;
+  window.scrollTo(0, 0);
 }
 
 function settingsView() {
@@ -1682,6 +1616,9 @@ function settingsView() {
           <span class="switch-track" aria-hidden="true"><i class="switch-thumb"></i></span>
         </button>
       </div>
+      <button type="button" class="setting-row" data-action="go:settings/about">
+        <b>关于</b>${icon("arrow")}
+      </button>
     </section>
   </div>`;
 
@@ -1693,7 +1630,6 @@ function settingsView() {
           ${btn("back:login", `${icon("back")}<span>返回登录</span>`, "back-btn")}
           <b>设置</b>
           <span class="space"></span>
-          ${btn("go:about", `${icon("info")}<span>软件介绍</span>`, "soft")}
           ${btn("mode", modeIcon(), "mode-btn")}
         </div>
         ${body}
@@ -3584,7 +3520,18 @@ async function render() {
   closeLightbox();
   const rev = ++revision;
   credentials = [];
-  const rawRoute = location.hash.slice(1) || (me ? "home" : "login");
+  const route = location.hash.slice(1) || (me ? "home" : "login");
+  const about = route === "settings/about" || route === "about";
+  if (about && !history.state?.about) {
+    // Keep a settings entry below the child window, including for old bookmarks.
+    if (currentRoute !== "settings") {
+      history.replaceState(null, "", "#settings");
+      history.pushState({ about: true }, "", "#settings/about");
+    } else {
+      history.replaceState({ about: true }, "", "#settings/about");
+    }
+  }
+  const rawRoute = about ? "settings" : route;
   if (currentRoute && currentRoute !== rawRoute) {
     if (!isGoingBack && (!me || currentRoute !== "login")) {
       if (navHistory[navHistory.length - 1] !== currentRoute) {
@@ -3603,7 +3550,7 @@ async function render() {
       location.origin,
     );
   }
-  if (page === "about") return aboutView();
+  if (about) return aboutView();
   if (page === "settings") return settingsView();
   if (!me) return loginView();
   if (me.must_change || page === "password") return passwordView();
@@ -3721,6 +3668,7 @@ async function action(el) {
   }
   if (key === "zoom") return openLightbox(value, el);
   if (key === "go") return go(value);
+  if (key === "close-about") return history.back();
   if (key === "back") return goBack(value);
   if (key === "demo" && demo) {
     return login({ username: value, password: "DemoOnly2026" });

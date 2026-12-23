@@ -8,6 +8,7 @@ import threading
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from db import audit, check, connection, dump, matches, now, password_hash, write
@@ -15,15 +16,23 @@ from db import audit, check, connection, dump, matches, now, password_hash, writ
 router = APIRouter(prefix="/api")
 ID = Annotated[int, Field(ge=1, le=2**63 - 1)]
 DB = Annotated[object, Depends(connection)]
-PUBLIC = "id,username,name,role,grade,room,manager,active,must_change,department,titles,perms"
+PUBLIC = "id,username,name,role,grade,room,manager,active,must_change,department,titles,perms,duty,avatar"
 DUMMY = password_hash(secrets.token_urlsafe())
 HASH_WORKERS = threading.BoundedSemaphore(3)
 
 DEPARTMENTS = ("", "新疆籍学生联合会", "民族教育管理办公室")
 DEPT_TITLES = {
     "": (),
-    "新疆籍学生联合会": ("无", "主席", "副主席", "部长", "副部长"),
-    "民族教育管理办公室": ("主任/副主任", "内派教师", "班主任"),
+    "新疆籍学生联合会": ("无", "班长", "主席", "副主席", "部长", "副部长"),
+    "民族教育管理办公室": (
+        "主任/副主任",
+        "主任",
+        "副主任",
+        "民族教育管理办公室主任",
+        "民族教育管理办公室副主任",
+        "内派教师",
+        "班主任",
+    ),
 }
 
 
@@ -51,10 +60,19 @@ def default_perms(role, grade="", room="", manager=0):
 
 
 def normalize_perms(raw, role, grade="", room="", manager=0):
+    if role == "student":
+        return default_perms(role, grade, room, 0)
     base = default_perms(role, grade, room, manager)
     if not isinstance(raw, dict):
         return base
-    for k in ("publish", "notify_individual", "reply_feedback", "manage_accounts", "view_summary", "moderate"):
+    for k in (
+        "publish",
+        "notify_individual",
+        "reply_feedback",
+        "manage_accounts",
+        "view_summary",
+        "moderate",
+    ):
         if k in raw:
             base[k] = bool(raw[k])
     if raw.get("publish_scope") in ("all", "grade", "class"):
@@ -104,7 +122,10 @@ def serialize_user(row):
         raw_perms = {}
     d["department"] = d.get("department") or ""
     d["titles"] = titles
-    d["perms"] = normalize_perms(raw_perms, d["role"], d.get("grade", ""), d.get("room", ""), d.get("manager", 0))
+    d["duties"] = "|".join(x for x in titles if x != "无")
+    d["perms"] = normalize_perms(
+        raw_perms, d["role"], d.get("grade", ""), d.get("room", ""), d.get("manager", 0)
+    )
     d["manager"] = 1 if d["perms"]["manage_accounts"] else 0
     return d
 
@@ -151,13 +172,7 @@ def user(me=Depends(who)):
 
 
 def staff(me=Depends(user)):
-    check(
-        me["role"] in ("teacher", "admin")
-        or any(
-            me["perms"].get(k)
-            for k in ("publish", "reply_feedback", "manage_accounts", "view_summary", "moderate")
-        )
-    )
+    check(me["role"] in ("teacher", "admin"))
     return me
 
 
@@ -268,7 +283,9 @@ def logout(request: Request, response: Response, db: DB):
 
 
 @router.post("/password")
-def change(payload: Change, request: Request, response: Response, db: DB, me=Depends(who)):
+def change(
+    payload: Change, request: Request, response: Response, db: DB, me=Depends(who)
+):
     check(
         len(payload.new.strip()) >= 10 and payload.old != payload.new,
         "请使用不同的新密码",
@@ -304,7 +321,7 @@ def accounts(
     args.extend([q, q])
     total = db.execute("SELECT count(*) FROM users WHERE " + where, args).fetchone()[0]
     rows = db.execute(
-        f"SELECT {PUBLIC} FROM users WHERE {where} ORDER BY id DESC LIMIT 50 OFFSET ?",
+        f"SELECT {PUBLIC},recovery_at FROM users WHERE {where} ORDER BY recovery_at DESC, id DESC LIMIT 50 OFFSET ?",
         [*args, max(0, offset)],
     )
     return {"items": [serialize_user(r) for r in rows], "total": total}
@@ -346,8 +363,8 @@ class AccountCreate(Input):
             raise ValueError("填写班级时需同时填写年级")
         if self.role == "student" and (not self.grade or not self.room):
             raise ValueError("学生账号需要填写年级和班级")
-        if self.password and len(self.password.strip()) < 6:
-            raise ValueError("自定义密码至少需要 6 位")
+        if self.password and len(self.password.strip()) < 10:
+            raise ValueError("自定义密码至少需要 10 位")
         return self
 
 
@@ -371,8 +388,8 @@ class AccountUpdate(Input):
             raise ValueError("姓名无效")
         if self.room and not self.grade:
             raise ValueError("填写班级时需同时填写年级")
-        if self.password and len(self.password.strip()) < 6:
-            raise ValueError("新密码至少需要 6 位")
+        if self.password and len(self.password.strip()) < 10:
+            raise ValueError("新密码至少需要 10 位")
         return self
 
 
@@ -386,20 +403,32 @@ def create_account(payload: AccountCreate, db: DB, me: Manager):
             "仅可创建管理范围内的学生账号",
         )
     dept, titles = validate_dept_titles(payload.department, payload.titles)
-    raw_perms = payload.perms.model_dump() if payload.perms else default_perms(payload.role, payload.grade, payload.room, 0)
+    raw_perms = (
+        payload.perms.model_dump()
+        if payload.perms
+        else default_perms(payload.role, payload.grade, payload.room, 0)
+    )
     if me["role"] != "admin":
         # 非管理员不可授予高于默认学生权限的敏感管理权限
         raw_perms["manage_accounts"] = False
         raw_perms["moderate"] = False
-    perms = normalize_perms(raw_perms, payload.role, payload.grade, payload.room, int(raw_perms.get("manage_accounts", False)))
+    perms = normalize_perms(
+        raw_perms,
+        payload.role,
+        payload.grade,
+        payload.room,
+        int(raw_perms.get("manage_accounts", False)),
+    )
     raw_pwd = payload.password.strip()
     temp_pwd = raw_pwd if raw_pwd else ("H" + secrets.token_urlsafe(12))
-    must_change = 0 if raw_pwd else 1
+    must_change = 1
     with HASH_WORKERS:
         hashed = password_hash(temp_pwd)
     with write(db):
         check(
-            not db.execute("SELECT 1 FROM users WHERE username=?", (payload.username,)).fetchone(),
+            not db.execute(
+                "SELECT 1 FROM users WHERE username=?", (payload.username,)
+            ).fetchone(),
             f"账号已存在 {payload.username}",
             409,
         )
@@ -424,7 +453,9 @@ def create_account(payload: AccountCreate, db: DB, me: Manager):
     row = db.execute(f"SELECT {PUBLIC} FROM users WHERE id=?", (uid,)).fetchone()
     return {
         "user": serialize_user(row),
-        "credentials": [] if raw_pwd else [{"username": payload.username, "password": temp_pwd}],
+        "credentials": []
+        if raw_pwd
+        else [{"username": payload.username, "password": temp_pwd}],
     }
 
 
@@ -434,6 +465,11 @@ def update_account(uid: ID, payload: AccountUpdate, db: DB, me: Manager):
     existing = db.execute(f"SELECT {PUBLIC} FROM users WHERE id=?", (uid,)).fetchone()
     check(existing, "账号不存在", 404)
     role_val = payload.role or existing["role"]
+    check(
+        role_val == existing["role"],
+        "请为新角色单独建立账号，避免沿用旧身份的历史数据",
+        422,
+    )
     if me["role"] != "admin":
         check(
             role_val == "student"
@@ -444,11 +480,17 @@ def update_account(uid: ID, payload: AccountUpdate, db: DB, me: Manager):
     if role_val == "student":
         check(payload.grade and payload.room, "学生账号需要填写年级和班级", 422)
     dept, titles = validate_dept_titles(payload.department, payload.titles)
-    raw_perms = payload.perms.model_dump() if payload.perms else json.loads(existing["perms"] or "{}")
+    raw_perms = (
+        payload.perms.model_dump()
+        if payload.perms
+        else json.loads(existing["perms"] or "{}")
+    )
     if me["role"] != "admin":
         raw_perms["manage_accounts"] = False
         raw_perms["moderate"] = False
-    perms = normalize_perms(raw_perms, role_val, payload.grade, payload.room, existing["manager"])
+    perms = normalize_perms(
+        raw_perms, role_val, payload.grade, payload.room, existing["manager"]
+    )
     raw_pwd = payload.password.strip()
     hashed = None
     if raw_pwd:
@@ -456,6 +498,8 @@ def update_account(uid: ID, payload: AccountUpdate, db: DB, me: Manager):
             hashed = password_hash(raw_pwd)
     with write(db):
         target(db, me, uid)
+        if existing["titles"] != dump(titles):
+            db.execute("UPDATE users SET duty='' WHERE id=?", (uid,))
         db.execute(
             """UPDATE users SET name=?,role=?,grade=?,room=?,manager=?,department=?,titles=?,perms=? WHERE id=?""",
             (
@@ -471,8 +515,10 @@ def update_account(uid: ID, payload: AccountUpdate, db: DB, me: Manager):
             ),
         )
         if hashed:
-            db.execute("UPDATE users SET password=?,must_change=0 WHERE id=?", (hashed, uid))
-            db.execute("DELETE FROM sessions WHERE uid=?", (uid,))
+            db.execute(
+                "UPDATE users SET password=?,must_change=1 WHERE id=?", (hashed, uid)
+            )
+        db.execute("DELETE FROM sessions WHERE uid=?", (uid,))
         audit(db, me["id"], "update_account", uid)
     row = db.execute(f"SELECT {PUBLIC} FROM users WHERE id=?", (uid,)).fetchone()
     return serialize_user(row)
@@ -481,9 +527,29 @@ def update_account(uid: ID, payload: AccountUpdate, db: DB, me: Manager):
 HEADER = ["账号", "姓名", "角色", "年级", "班级", "可管理学生账号"]
 
 
-def parse_csv(text, me):
+STUDENT_DUTIES = {"班长", "主席", "副主席", "部长", "副部长"}
+OFFICE = "民族教育管理办公室"
+TEACHER_DUTIES = {OFFICE + "主任", OFFICE + "副主任", "内派教师", "班主任"}
+AVATAR_FILE = r"[一-龥a-zA-Z0-9_-]{1,60}\.(?:jpg|jpeg|png|webp)"
+
+
+def csv_titles(role, options):
+    if not options:
+        return "", "[]"
+    return ("新疆籍学生联合会" if role == "student" else OFFICE), dump(
+        options.split("|")
+    )
+
+
+def parse_csv(text, me, root=None, update=False):
     reader = csv.reader(io.StringIO(text.lstrip("\ufeff")), strict=True)
-    check(next(reader, None) == HEADER, "请使用模板中的六列表头", 422)
+    columns = next(reader, None)
+    check(
+        columns in [HEADER, HEADER + ["职务"], HEADER + ["职务", "头像"]],
+        "请核对 CSV 模板表头",
+        422,
+    )
+    check(not update or len(columns) == 8, "更新资料需使用含职务、头像的八列模板", 422)
     rows, seen = [], set()
     for index, line in enumerate(reader, 2):
         if not line:
@@ -492,8 +558,29 @@ def parse_csv(text, me):
         def validate(ok, msg):
             check(ok, f"第 {index} 行，{msg}", 422)
 
-        validate(len(line) == 6, "需要六列")
-        username, name, role, grade, room, grant = [s.strip() for s in line]
+        validate(len(line) == len(columns), "列数与表头不符")
+        username, name, role, grade, room, grant, duties, avatar = [
+            s.strip() for s in line
+        ] + [""] * (8 - len(line))
+        if role == "新疆籍学生":
+            role = "学生"
+        values = list(
+            dict.fromkeys(s.strip() for s in re.split(r"[|、；;]", duties) if s.strip())
+        )
+        if role == "教师":
+            values = [OFFICE + s if s in ("主任", "副主任") else s for s in values]
+        validate(
+            set(values) <= (STUDENT_DUTIES if role == "学生" else TEACHER_DUTIES),
+            "职务与角色不匹配",
+        )
+        if avatar and not re.fullmatch(r"[一-龥a-zA-Z0-9]{1,2}", avatar):
+            validate(
+                re.fullmatch(AVATAR_FILE, avatar, re.I)
+                and root
+                and (root / "avatars" / avatar).is_file()
+                and not (root / "avatars" / avatar).is_symlink(),
+                "头像需为一至两个字，或已放入服务器头像目录的图片文件名",
+            )
         validate(
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{2,39}", username),
             "账号需为 3–40 位英文、数字或 ._-",
@@ -525,6 +612,9 @@ def parse_csv(text, me):
                 grade,
                 room,
                 int(grant == "是"),
+                "|".join(values),
+                values[0] if values and role == "教师" else "",
+                avatar,
             )
         )
         validate(len(rows) <= 100, "每批最多导入 100 人")
@@ -533,9 +623,9 @@ def parse_csv(text, me):
 
 
 @router.post("/accounts/import")
-def import_accounts(payload: Import, db: DB, me: Manager):
+def import_accounts(payload: Import, request: Request, db: DB, me: Manager):
     try:
-        rows = parse_csv(payload.csv, me)
+        rows = parse_csv(payload.csv, me, request.app.state.root)
     except csv.Error:
         check(False, "CSV 格式错误", 422)
     check_names = (
@@ -559,9 +649,12 @@ def import_accounts(payload: Import, db: DB, me: Manager):
     with write(db):
         available()
         db.executemany(
-            """INSERT INTO users(username,name,role,grade,room,manager,password,must_change)
-                       VALUES(?,?,?,?,?,?,?,1)""",
-            [(*r, h) for r, h in zip(rows, hashes)],
+            """INSERT INTO users(username,name,role,grade,room,manager,department,titles,duty,avatar,password,must_change)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,1)""",
+            [
+                (*r[:6], *csv_titles(r[2], r[6]), *r[7:], h)
+                for r, h in zip(rows, hashes)
+            ],
         )
         audit(db, me["id"], "import", len(rows))
     return credentials
@@ -624,11 +717,10 @@ def batch(payload: Batch, db: DB, me: Manager):
         with HASH_WORKERS:
             for uid in ids:
                 pwd = "H" + secrets.token_urlsafe(12)
-                row = db.execute(
+                name = db.execute(
                     "SELECT username FROM users WHERE id=?", (uid,)
-                ).fetchone()
-                check(row, "不可操作此账号")
-                credentials.append({"username": row[0], "password": pwd})
+                ).fetchone()[0]
+                credentials.append({"username": name, "password": pwd})
             hashes = [password_hash(item["password"]) for item in credentials]
     with write(db):
         verify()
@@ -645,3 +737,85 @@ def batch(payload: Batch, db: DB, me: Manager):
         for uid in ids:
             audit(db, me["id"], "batch_" + payload.action, uid)
     return {"total": len(ids), "credentials": credentials}
+
+
+class Selection(Input):
+    duty: str = Field(max_length=20)
+
+
+@router.post("/me/duty")
+def choose_duty(payload: Selection, db: DB, me: User):
+    check(me["role"] == "student")
+    with write(db):
+        options = db.execute(
+            "SELECT titles FROM users WHERE id=?", (me["id"],)
+        ).fetchone()[0]
+        check(
+            payload.duty in STUDENT_DUTIES and payload.duty in json.loads(options),
+            "该职务未由老师分配",
+        )
+        db.execute("UPDATE users SET duty=? WHERE id=?", (payload.duty, me["id"]))
+        audit(db, me["id"], "select_duty", payload.duty)
+    return {"duty": payload.duty}
+
+
+@router.get("/me/avatar")
+def avatar(request: Request, me: User):
+    name = me["avatar"]
+    check(re.fullmatch(AVATAR_FILE, name, re.I), "没有照片", 404)
+    path = request.app.state.root / "avatars" / name
+    check(path.is_file() and not path.is_symlink(), "头像不存在", 404)
+    return FileResponse(path)
+
+
+@router.post("/accounts/profiles")
+def update_profiles(payload: Import, request: Request, db: DB, me: Manager):
+    try:
+        rows = parse_csv(payload.csv, me, request.app.state.root, update=True)
+    except csv.Error:
+        check(False, "CSV 格式错误", 422)
+    with write(db):
+        for username, name, role, grade, room, grant, options, duty, photo in rows:
+            row = db.execute(
+                "SELECT * FROM users WHERE username=?", (username,)
+            ).fetchone()
+            check(row, "更新名单存在未知账号", 422)
+            target(db, me, row["id"])
+            check(
+                (row["role"], row["grade"], row["room"], row["manager"])
+                == (role, grade, room, grant),
+                "更新资料不可更改角色、年级、班级或管理权限",
+                422,
+            )
+            if row["duty"] in options.split("|"):
+                duty = row["duty"]
+            db.execute(
+                "UPDATE users SET name=?, department=?, titles=?, duty=?, avatar=? WHERE id=?",
+                (name, *csv_titles(role, options), duty, photo, row["id"]),
+            )
+            audit(db, me["id"], "profile", row["id"])
+    return {"total": len(rows)}
+
+
+class Recovery(Input):
+    username: str = Field(min_length=1, max_length=48)
+
+
+@router.post("/recovery")
+def recover(payload: Recovery, request: Request, db: DB):
+    # Same result for unknown, disabled and real users. Only a manager can issue a password.
+    key = "recovery:" + (request.client.host if request.client else "local")
+    with write(db):
+        ts = now()
+        db.execute("DELETE FROM failures WHERE at<=?", (ts - 600,))
+        attempts = db.execute(
+            "SELECT COUNT(*) FROM failures WHERE key=?", (key,)
+        ).fetchone()[0]
+        check(attempts < 30, "申请次数过多，请稍后再试", 429)
+        db.execute("INSERT INTO failures VALUES(?,?)", (key, ts))
+        db.execute(
+            """UPDATE users SET recovery_at=? WHERE username=? AND active AND role!='admin'
+                      AND recovery_at IS NULL""",
+            (ts, payload.username.strip()),
+        )
+    return {"ok": True}

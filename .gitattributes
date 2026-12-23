@@ -1,0 +1,2 @@
+start-web.cmd text eol=crlf
+start-web.command text eol=lf

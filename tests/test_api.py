@@ -340,7 +340,7 @@ class Deployment(unittest.TestCase):
                     "-i",
                     "color=size=96x96:duration=1",
                     "-c:v",
-                    "libx264",
+                    "mpeg4",
                     path,
                 ],
                 check=True,
@@ -367,6 +367,11 @@ class Deployment(unittest.TestCase):
             ident = result.json()["id"]
             url = "/api/media/" + ident
             self.assertEqual(student.get(url).status_code, 404)
+            self.assertEqual(student.get(url + "/poster").status_code, 404)
+            self.assertEqual(
+                Image.open(io.BytesIO(teacher.get(url + "/poster").content)).size,
+                (96, 96),
+            )
             r = teacher.post(
                 "/api/posts",
                 json={
@@ -379,4 +384,11 @@ class Deployment(unittest.TestCase):
             self.assertEqual(r.status_code, 201, r.text)
             response = student.get(url, headers={"range": "bytes=2-16"})
             self.assertEqual(response.status_code, 206)
-            self.assertEqual(response.content, content[2:17])
+            final = student.get(url).content
+            self.assertEqual(response.content, final[2:17])
+            self.assertNotEqual(content, final)
+            self.assertIn(b"avc1", final)
+            self.assertLess(final.index(b"moov"), final.index(b"mdat"))
+            self.assertEqual(
+                student.get(url + "/poster").headers["content-type"], "image/jpeg"
+            )

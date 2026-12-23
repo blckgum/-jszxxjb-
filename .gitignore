@@ -5,3 +5,16 @@ data/
 demo-data/
 .env
 *.log
+node_modules/
+.secrets/
+.gradle/
+build/
+android/local.properties
+android/.idea/
+*.jks
+*.keystore
+*.apk
+*.aab
+
+# Local rosters and temporary passwords
+*.csv

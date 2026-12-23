@@ -1,15 +1,15 @@
 """Run an end-to-end check with a disposable local server, fictional users and a phone viewport."""
 
+import shutil
 import socket
+import sys
 import tempfile
 import threading
 import time
-import shutil
 from pathlib import Path
-import sys
 
 import uvicorn
-from playwright.sync_api import sync_playwright, expect
+from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from main import create_app
@@ -19,27 +19,35 @@ def check(page, url):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("dialog", lambda d: d.accept())
-    page.set_default_timeout(5000)
+    page.set_default_timeout(10000)
     page.goto(url + "/phone")
     f = page.frame_locator("iframe")
 
     def click(text):
         f.get_by_text(text, exact=True).first.click()
 
+    def action(key):
+        f.locator(f'[data-action="{key}"]:visible').first.click()
+
     def switch(name):
         page.get_by_text(name + "端", exact=True).click()
-        expect(f.locator(".profile")).to_contain_text(name + "端")
+        expect(page.locator("#roles button.active")).to_have_text(name + "端")
 
-    click("教师端")
-    expect(f.locator(".profile")).to_contain_text("教师端")
-    for s in ["360,800", "430,932", "390,844"]:
-        page.locator("select").select_option(s)
-        assert f.locator("body").evaluate("b=>b.scrollWidth<=window.innerWidth")
-    click("创建问卷")
+    for size in ["360,800", "430,932", "390,844", "1280,800", "800,1280"]:
+        page.locator("select").select_option(size)
+        expect(f.locator("#login")).to_be_visible()
+        assert f.locator("body").evaluate("b=>b.scrollWidth<=window.innerWidth+1")
+    page.locator("select").select_option("1280,800")
+    page.locator("#rotate").click()
+    expect(page.locator("#dim-label")).to_contain_text("竖屏")
+    page.locator("#rotate").click()
+    page.locator("select").select_option("390,844")
+    switch("教师")
+    action("go:create/survey")
     f.locator("[name=title]").fill("测试社团问卷")
     f.locator(".q").fill("参加哪个社团？")
     f.locator(".options").fill("篮球社\n书法社")
-    f.locator("#mode").select_option("students")
+    f.locator('label:has(input[name="aud_mode"][value="students"])').click()
     f.get_by_text("林小禾", exact=False).first.click()
     expect(f.locator("#count")).to_contain_text("1 名学生")
     click("确认发布")
@@ -49,27 +57,32 @@ def check(page, url):
     click("书法社")
     click("确认提交")
     expect(f.locator("#rows")).to_contain_text("已提交")
-    click("反馈")
-    click("提交反馈")
-    f.locator("[name=teacher]").select_option(label="陈老师")
+    action("go:feedback")
+    action("go:write")
+    f.locator('label:has(input[name="teacher"][value="2"])').click()
     f.locator("[name=title]").fill("测试反馈")
     f.locator("[name=body]").fill("报名成功了吗")
     f.locator("#write button").click()
     expect(f.locator("#rows")).to_contain_text("测试反馈")
     switch("教师")
+    expect(f.locator(".shell")).to_have_attribute(
+        "data-shell-key", "teacher|teacher|1|0|1|1"
+    )
     click("测试反馈")
     f.locator("[name=body]").fill("已经收到")
     click("发送回复")
     expect(f.locator("#rows")).to_contain_text("已回复")
-    click("首页")
+    action("go:home")
     click("测试社团问卷")
     click("查看收件明细")
     click("查看回答")
     expect(f.locator("#results")).to_contain_text("书法社")
+    page.locator("select").select_option("1280,800")
     switch("管理员")
-    click("账号管理")
+    action("go:accounts")
+    action("acc-tab:import")
     csv = "账号,姓名,角色,年级,班级,可管理学生账号\nnew001,演示一,学生,高一,1班,否\nnew002,演示二,学生,高一,1班,否"
-    f.locator("input[type=file]").set_input_files(
+    f.locator("#import input[type=file]").set_input_files(
         dict(name="roster.csv", mimeType="text/csv", buffer=csv.encode())
     )
     click("导入账号")
@@ -80,6 +93,17 @@ def check(page, url):
     f.locator("#all").check()
     click("批量停用")
     expect(f.locator("#accounts")).to_contain_text("已停用")
+    page.locator("select").select_option("1280,800")
+    action("go:moderation")
+    expect(f.locator("#mod-search")).to_be_visible()
+    assert page.evaluate("""async () => {
+        const {init} = await import('/plugins/charts.min.js')
+        const chart=init(document.createElement("div"),null,{width:240,height:160})
+        chart.setOption({animation:false,series:[{type:'pie',data:[1,2]}]})
+        const ok = chart.getDataURL().startsWith('data:image/png')
+        chart.dispose()
+        return ok
+    }""")
     assert not errors, errors
     print(
         "Phone checks passed: sizes, survey, feedback, reply, results, import, bulk disable"

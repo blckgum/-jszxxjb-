@@ -1,20 +1,19 @@
 """Allow a small fixed set of browser-renderable formats, never use client filenames."""
 
 import io
+import logging
 import secrets
 import warnings
-from pathlib import Path
 
-from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, HTTPException, Request
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 
-from accounts import Staff, User, DB
+from accounts import DB, Publisher, User
 from db import check, now, write
+from video import MAX_VIDEO, prepare_video
 
 router = APIRouter(prefix="/api")
-MAX_VIDEO = 50 * 1024 * 1024
 MAX_IMAGE = 10 * 1024 * 1024
 
 
@@ -35,15 +34,15 @@ def mp4_container(data):
         tag = data[pos + 4 : pos + 8]
         if n < 8 or pos + n > len(data):
             return False
-        boxes.add(tag)
+        boxes.add(bytes(tag))
         pos += n
     return pos == len(data) and {b"ftyp", b"mdat", b"moov"} <= boxes
 
 
-def sanitize(data, mime):
+def sanitize(data, mime, root):
     if mime == "video/mp4":
         check(mp4_container(data), "请上传标准 MP4 文件", 422)
-        return data, mime
+        return prepare_video(data, root)
     try:
         with (
             warnings.catch_warnings(),
@@ -56,7 +55,7 @@ def sanitize(data, mime):
             clean = clean.convert("RGB")
             out = io.BytesIO()
             clean.save(out, "JPEG", quality=88)
-            return out.getvalue(), "image/jpeg"
+            return out.getvalue(), None
     except (
         UnidentifiedImageError,
         OSError,
@@ -68,7 +67,7 @@ def sanitize(data, mime):
 
 
 @router.post("/media", status_code=201)
-async def upload(request: Request, me: Staff, db: DB):
+async def upload(request: Request, me: Publisher, db: DB):
     mime = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
     check(
         mime in ("image/jpeg", "image/png", "image/webp", "video/mp4"),
@@ -81,58 +80,99 @@ async def upload(request: Request, me: Staff, db: DB):
     async for chunk in request.stream():
         check(len(data) + len(chunk) <= limit, "文件过大", 413)
         data.extend(chunk)
-    content, kind = await run_in_threadpool(sanitize, bytes(data), mime)
+    return await run_in_threadpool(store_upload, request.app.state, me, db, data, mime)
+
+
+def check_quota(db, uid):
+    count = db.execute(
+        "SELECT count(*) FROM media WHERE owner=? AND post IS NULL", (uid,)
+    ).fetchone()[0]
+    check(count < 30, "待发布附件过多，请清理后再试", 409)
+
+
+def store_upload(state, me, db, data, mime):
+    check_quota(db, me["id"])
+    content, poster = sanitize(data, mime, state.root)
+    kind = "video/mp4" if poster else "image/jpeg"
     ident = secrets.token_hex(16)
-    path = request.app.state.root / "media" / ident
+    storage = state.storage
     try:
-        await run_in_threadpool(path.write_bytes, content)
+        storage.put(ident, content, kind)
+        if poster:
+            storage.put(ident + ".jpg", poster, "image/jpeg")
         with write(db):
-            check(
-                db.execute(
-                    "SELECT count(*) FROM media WHERE owner=? AND post IS NULL",
-                    (me["id"],),
-                ).fetchone()[0]
-                < 30,
-                "待发布附件过多，请清理后再试",
-                409,
-            )
+            check_quota(db, me["id"])
             db.execute(
-                "INSERT INTO media VALUES(?,?,?,?,NULL)", (ident, me["id"], kind, now())
+                "INSERT INTO media(id,owner,type,created,backend,poster) VALUES(?,?,?,?,?,?)",
+                (ident, me["id"], kind, now(), storage.default, int(bool(poster))),
             )
     except BaseException:
-        path.unlink(missing_ok=True)
+        db.execute(
+            "INSERT OR IGNORE INTO media_cleanup VALUES(?,?,?)",
+            (ident, storage.default, int(bool(poster))),
+        )
+        cleanup(db, storage, ident)
         raise
     return {"id": ident, "type": kind}
 
 
+def cleanup(db, storage, ident):
+    row = db.execute("SELECT * FROM media_cleanup WHERE id=?", (ident,)).fetchone()
+    if row:
+        try:
+            storage.delete(row["backend"], ident, row["poster"])
+        except (OSError, HTTPException):
+            logging.warning("清理附件失败，下次启动时重试")
+        else:
+            db.execute("DELETE FROM media_cleanup WHERE id=?", (ident,))
+
+
 @router.delete("/media/{ident}")
-def discard(ident: str, request: Request, me: Staff, db: DB):
-    deleted = db.execute(
-        "DELETE FROM media WHERE id=? AND owner=? AND post IS NULL", (ident, me["id"])
-    )
-    check(deleted.rowcount, "未找到可删除的附件", 404)
-    (request.app.state.root / "media" / ident).unlink(missing_ok=True)
+def discard(ident: str, request: Request, me: Publisher, db: DB):
+    with write(db):
+        row = db.execute(
+            "DELETE FROM media WHERE id=? AND owner=? AND post IS NULL RETURNING id,backend,poster",
+            (ident, me["id"]),
+        ).fetchone()
+        check(row, "未找到可删除的附件", 404)
+        db.execute("INSERT INTO media_cleanup VALUES(?,?,?)", tuple(row))
+    cleanup(db, request.app.state.storage, ident)
     return {"ok": True}
+
+
+def visible(db, me, ident):
+    row = db.execute(
+        """SELECT id,type,backend,poster FROM media m WHERE id=? AND
+        (owner=? OR (post IS NOT NULL AND ?) OR EXISTS(
+            SELECT 1 FROM recipients r JOIN posts p ON p.id=r.post
+            WHERE r.uid=? AND r.post=m.post AND p.review_status='approved' AND p.deleted=0))""",
+        (ident, me["id"], me["perms"]["moderate"], me["id"]),
+    ).fetchone()
+    check(row, "附件不存在", 404)
+    return row
 
 
 @router.get("/media/{ident}")
 def download(ident: str, request: Request, me: User, db: DB):
-    row = db.execute(
-        """SELECT type FROM media m WHERE id=? AND
-        (owner=? OR EXISTS(SELECT 1 FROM recipients r WHERE r.uid=? AND r.post=m.post))""",
-        (ident, me["id"], me["id"]),
-    ).fetchone()
-    check(row, "附件不存在", 404)
-    return FileResponse(
-        request.app.state.root / "media" / ident, media_type=row["type"]
+    row = visible(db, me, ident)
+    return request.app.state.storage.response(row, request.headers.get("range"))
+
+
+@router.get("/media/{ident}/poster")
+def poster(ident: str, request: Request, me: User, db: DB):
+    row = visible(db, me, ident)
+    check(row["poster"], "封面不存在", 404)
+    return request.app.state.storage.response(
+        row, request.headers.get("range"), poster=True
     )
 
 
-def prune(db, root: Path):
+def prune(db, storage):
     with write(db):
         old = db.execute(
-            "DELETE FROM media WHERE post IS NULL AND created<? RETURNING id",
+            "DELETE FROM media WHERE post IS NULL AND created<? RETURNING id,backend,poster",
             (now() - 86400,),
         ).fetchall()
-        for row in old:
-            (root / "media" / row[0]).unlink(missing_ok=True)
+        db.executemany("INSERT INTO media_cleanup VALUES(?,?,?)", old)
+    for row in db.execute("SELECT id FROM media_cleanup").fetchall():
+        cleanup(db, storage, row[0])

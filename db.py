@@ -16,9 +16,7 @@ CREATE TABLE IF NOT EXISTS users(
  name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','teacher','student')),
  grade TEXT NOT NULL DEFAULT '', room TEXT NOT NULL DEFAULT '',
  manager INTEGER NOT NULL DEFAULT 0, password TEXT NOT NULL,
- active INTEGER NOT NULL DEFAULT 1, must_change INTEGER NOT NULL DEFAULT 0,
- department TEXT NOT NULL DEFAULT '', titles TEXT NOT NULL DEFAULT '[]',
- perms TEXT NOT NULL DEFAULT '{}'
+ active INTEGER NOT NULL DEFAULT 1, must_change INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS roster ON users(role,active,grade,room);
 CREATE TABLE IF NOT EXISTS sessions(
@@ -31,8 +29,7 @@ CREATE TABLE IF NOT EXISTS posts(
  id INTEGER PRIMARY KEY, author INTEGER NOT NULL REFERENCES users,
  kind TEXT NOT NULL, title TEXT NOT NULL, subtitle TEXT NOT NULL, body TEXT NOT NULL,
  questions TEXT NOT NULL, audience TEXT NOT NULL, created INTEGER NOT NULL, deadline INTEGER,
- total INTEGER NOT NULL, reads INTEGER NOT NULL DEFAULT 0, submitted INTEGER NOT NULL DEFAULT 0,
- updated INTEGER, review_status TEXT NOT NULL DEFAULT 'approved'
+ total INTEGER NOT NULL, reads INTEGER NOT NULL DEFAULT 0, submitted INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS publications ON posts(author,id DESC);
 CREATE INDEX IF NOT EXISTS categories ON posts(kind,id DESC);
@@ -50,9 +47,26 @@ CREATE INDEX IF NOT EXISTS feedback_student ON feedback(student,created DESC);
 CREATE INDEX IF NOT EXISTS feedback_teacher ON feedback(teacher,reply_post,id DESC);
 CREATE TABLE IF NOT EXISTS media(
  id TEXT PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users, type TEXT NOT NULL,
- created INTEGER NOT NULL, post INTEGER REFERENCES posts
+ created INTEGER NOT NULL, post INTEGER REFERENCES posts,
+ backend TEXT NOT NULL DEFAULT 'local', poster INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS media_cleanup(
+ id TEXT PRIMARY KEY, backend TEXT NOT NULL, poster INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS attachments ON media(post);
+CREATE TABLE IF NOT EXISTS push_subscriptions(
+ uid INTEGER PRIMARY KEY REFERENCES users, topic TEXT UNIQUE NOT NULL
+);
+CREATE TABLE IF NOT EXISTS push_queue(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ uid INTEGER NOT NULL REFERENCES push_subscriptions(uid) ON DELETE CASCADE,
+ created INTEGER NOT NULL, due INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS push_due ON push_queue(due,id);
+CREATE INDEX IF NOT EXISTS push_uid ON push_queue(uid);
+CREATE TRIGGER IF NOT EXISTS unsubscribe_on_disable AFTER UPDATE OF active,password ON users
+ WHEN NEW.active=0 OR (NEW.must_change=1 AND OLD.password<>NEW.password)
+ BEGIN DELETE FROM push_subscriptions WHERE uid=NEW.id; END;
 CREATE TABLE IF NOT EXISTS audit(
  id INTEGER PRIMARY KEY, actor INTEGER REFERENCES users, action TEXT NOT NULL,
  subject TEXT NOT NULL, created INTEGER NOT NULL
@@ -80,22 +94,48 @@ def init(root):
     root = Path(root)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     (root / "media").mkdir(mode=0o700, exist_ok=True)
+    (root / "avatars").mkdir(mode=0o700, exist_ok=True)
     db = connect(root)
     try:
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
-        cols = {r[1] for r in db.execute("PRAGMA table_info(posts)")}
-        if "updated" not in cols:
-            db.execute("ALTER TABLE posts ADD COLUMN updated INTEGER")
-        if "review_status" not in cols:
-            db.execute("ALTER TABLE posts ADD COLUMN review_status TEXT NOT NULL DEFAULT 'approved'")
-        ucols = {r[1] for r in db.execute("PRAGMA table_info(users)")}
-        if "department" not in ucols:
-            db.execute("ALTER TABLE users ADD COLUMN department TEXT NOT NULL DEFAULT ''")
-        if "titles" not in ucols:
-            db.execute("ALTER TABLE users ADD COLUMN titles TEXT NOT NULL DEFAULT '[]'")
-        if "perms" not in ucols:
-            db.execute("ALTER TABLE users ADD COLUMN perms TEXT NOT NULL DEFAULT '{}'")
+        # Existing installations store all media on disk and have no posters.
+        with write(db):
+            additions = {
+                "feedback": {"deleted": "INTEGER NOT NULL DEFAULT 0"},
+                "media": {
+                    "backend": "TEXT NOT NULL DEFAULT 'local'",
+                    "poster": "INTEGER NOT NULL DEFAULT 0",
+                },
+                "users": {
+                    "department": "TEXT NOT NULL DEFAULT ''",
+                    "titles": "TEXT NOT NULL DEFAULT '[]'",
+                    "perms": "TEXT NOT NULL DEFAULT '{}'",
+                    "duty": "TEXT NOT NULL DEFAULT ''",
+                    "avatar": "TEXT NOT NULL DEFAULT ''",
+                    "recovery_at": "INTEGER",
+                },
+                "posts": {
+                    "review_status": "TEXT NOT NULL DEFAULT 'approved'",
+                    "audience_mode": "TEXT NOT NULL DEFAULT ''",
+                    "updated": "INTEGER",
+                    "public": "INTEGER NOT NULL DEFAULT 0",
+                    "deleted": "INTEGER NOT NULL DEFAULT 0",
+                    "revision": "INTEGER NOT NULL DEFAULT 1",
+                },
+            }
+            for table, columns in additions.items():
+                existing = {
+                    r["name"] for r in db.execute(f"PRAGMA table_info({table})")
+                }
+                for key, decl in columns.items():
+                    if key not in existing:
+                        db.execute(f"ALTER TABLE {table} ADD COLUMN {key} {decl}")
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS visitor_news ON posts(public,kind,deleted,id DESC)"
+            )
+            db.execute("""CREATE TRIGGER IF NOT EXISTS clear_recovery AFTER UPDATE OF password ON users
+                BEGIN UPDATE users SET recovery_at=NULL WHERE id=NEW.id; END;""")
     finally:
         db.close()
 
