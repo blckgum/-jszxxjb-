@@ -194,7 +194,7 @@ def students(
             dict,
             db.execute(
                 f"""SELECT id,username,name,grade,room FROM users
-        WHERE {where} AND active AND role='student' AND (instr(name,?) OR instr(username,?))
+        WHERE {where} AND active AND role='student' AND (instr(lower(name),lower(?)) OR instr(lower(username),lower(?)))
         ORDER BY grade,room,id LIMIT 50 OFFSET ?""",
                 [*args, q, q, offset],
             ),
@@ -513,7 +513,7 @@ def message(request: Request, payload: Message, db: DB, me: User):
             )
         fid = db.execute(
             "INSERT INTO feedback(student,teacher,title,body,created) VALUES(?,?,?,?,?)",
-            (me["id"], payload.teacher, payload.title, payload.body, ts),
+            (me["id"], payload.teacher, payload.title.strip(), payload.body, ts),
         ).lastrowid
         events.inbox.add(payload.teacher)
         events.views.add(me["id"])
@@ -603,10 +603,16 @@ def statistics(pid: ID, db: DB, me: Staff):
     check(me["perms"]["view_summary"], "无权查看汇总")
     db.execute("BEGIN")
     try:
-        row = db.execute(
-            "SELECT title,kind,audience,total,reads,submitted,questions FROM posts WHERE id=? AND author=? AND deleted=0",
-            (pid, me["id"]),
-        ).fetchone()
+        if me["role"] == "admin" or user_perms(me).get("moderate"):
+            row = db.execute(
+                "SELECT title,kind,audience,total,reads,submitted,questions FROM posts WHERE id=? AND deleted=0",
+                (pid,),
+            ).fetchone()
+        else:
+            row = db.execute(
+                "SELECT title,kind,audience,total,reads,submitted,questions FROM posts WHERE id=? AND author=? AND deleted=0",
+                (pid, me["id"]),
+            ).fetchone()
         check(row, "内容不存在或无权访问", 404)
         result = dict(row)
         choices = []

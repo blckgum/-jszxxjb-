@@ -19,8 +19,7 @@ MAX_IMAGE = 10 * 1024 * 1024
 
 def mp4_container(data):
     # Basic ISO BMFF framing check, not a codec or malware scan.
-    pos, boxes = 0, set()
-    if data[4:8] != b"ftyp" or data[8:12] not in (
+    if len(data) < 12 or data[4:8] != b"ftyp" or data[8:12] not in (
         b"isom",
         b"iso2",
         b"mp41",
@@ -29,10 +28,19 @@ def mp4_container(data):
         b"M4V ",
     ):
         return False
+    pos, boxes = 0, set()
     while pos + 8 <= len(data):
         n = int.from_bytes(data[pos : pos + 4], "big")
         tag = data[pos + 4 : pos + 8]
-        if n < 8 or pos + n > len(data):
+        header = 8
+        if n == 1:
+            if pos + 16 > len(data):
+                return False
+            n = int.from_bytes(data[pos + 8 : pos + 16], "big")
+            header = 16
+        elif n == 0:
+            n = len(data) - pos
+        if n < header or pos + n > len(data):
             return False
         boxes.add(bytes(tag))
         pos += n
