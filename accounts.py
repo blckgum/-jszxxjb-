@@ -1,22 +1,112 @@
 import csv
 import hashlib
 import io
+import json
 import re
 import secrets
 import threading
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Depends, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from db import audit, check, connection, matches, now, password_hash, write
+from db import audit, check, connection, dump, matches, now, password_hash, write
 
 router = APIRouter(prefix="/api")
 ID = Annotated[int, Field(ge=1, le=2**63 - 1)]
 DB = Annotated[object, Depends(connection)]
-PUBLIC = "id,username,name,role,grade,room,manager,active,must_change"
+PUBLIC = "id,username,name,role,grade,room,manager,active,must_change,department,titles,perms"
 DUMMY = password_hash(secrets.token_urlsafe())
 HASH_WORKERS = threading.BoundedSemaphore(3)
+
+DEPARTMENTS = ("", "新疆籍学生联合会", "民族教育管理办公室")
+DEPT_TITLES = {
+    "": (),
+    "新疆籍学生联合会": ("无", "主席", "副主席", "部长", "副部长"),
+    "民族教育管理办公室": ("主任/副主任", "内派教师", "班主任"),
+}
+
+
+def default_scope(role, grade, room):
+    if role == "admin" or (not grade and not room):
+        return "all"
+    if not room:
+        return "grade"
+    return "class"
+
+
+def default_perms(role, grade="", room="", manager=0):
+    is_admin = role == "admin"
+    is_teacher = role == "teacher"
+    is_staff = is_admin or is_teacher
+    return {
+        "publish": is_staff,
+        "publish_scope": default_scope(role, grade, room),
+        "notify_individual": is_staff,
+        "reply_feedback": is_staff,
+        "manage_accounts": bool(is_admin or manager),
+        "view_summary": is_staff,
+        "moderate": is_admin,
+    }
+
+
+def normalize_perms(raw, role, grade="", room="", manager=0):
+    base = default_perms(role, grade, room, manager)
+    if not isinstance(raw, dict):
+        return base
+    for k in ("publish", "notify_individual", "reply_feedback", "manage_accounts", "view_summary", "moderate"):
+        if k in raw:
+            base[k] = bool(raw[k])
+    if raw.get("publish_scope") in ("all", "grade", "class"):
+        base["publish_scope"] = raw["publish_scope"]
+    if role == "admin":
+        base.update(
+            {
+                "publish": True,
+                "publish_scope": "all",
+                "notify_individual": True,
+                "reply_feedback": True,
+                "manage_accounts": True,
+                "view_summary": True,
+                "moderate": True,
+            }
+        )
+    return base
+
+
+def validate_dept_titles(department, titles):
+    check(department in DEPARTMENTS, "所属部门无效", 422)
+    allowed = DEPT_TITLES[department]
+    cleaned = []
+    for t in titles:
+        t = str(t).strip()
+        if not t:
+            continue
+        check(t in allowed, f"部门「{department or '无'}」不支持职务：{t}", 422)
+        if t not in cleaned:
+            cleaned.append(t)
+    if department == "新疆籍学生联合会" and "无" in cleaned and len(cleaned) > 1:
+        cleaned = [t for t in cleaned if t != "无"]
+    return department, cleaned
+
+
+def serialize_user(row):
+    d = dict(row)
+    try:
+        titles = json.loads(d.get("titles") or "[]")
+        if not isinstance(titles, list):
+            titles = []
+    except Exception:
+        titles = []
+    try:
+        raw_perms = json.loads(d.get("perms") or "{}")
+    except Exception:
+        raw_perms = {}
+    d["department"] = d.get("department") or ""
+    d["titles"] = titles
+    d["perms"] = normalize_perms(raw_perms, d["role"], d.get("grade", ""), d.get("room", ""), d.get("manager", 0))
+    d["manager"] = 1 if d["perms"]["manage_accounts"] else 0
+    return d
 
 
 class Input(BaseModel):
@@ -52,7 +142,7 @@ def who(request: Request, db: DB):
         (digest(request.cookies.get("hly", "")), now()),
     ).fetchone()
     check(row, "请重新登录", 401)
-    return dict(row)
+    return serialize_user(row)
 
 
 def user(me=Depends(who)):
@@ -61,17 +151,35 @@ def user(me=Depends(who)):
 
 
 def staff(me=Depends(user)):
-    check(me["role"] in ("teacher", "admin"))
+    check(
+        me["role"] in ("teacher", "admin")
+        or any(
+            me["perms"].get(k)
+            for k in ("publish", "reply_feedback", "manage_accounts", "view_summary", "moderate")
+        )
+    )
     return me
 
 
-def manager(me=Depends(staff)):
-    check(me["role"] == "admin" or me["manager"])
+def publisher(me=Depends(user)):
+    check(me["role"] == "admin" or me["perms"].get("publish"), "无权发布内容")
+    return me
+
+
+def moderator(me=Depends(user)):
+    check(me["role"] == "admin" or me["perms"].get("moderate"), "无权进行信息管理审核")
+    return me
+
+
+def manager(me=Depends(user)):
+    check(me["role"] == "admin" or me["manager"] or me["perms"].get("manage_accounts"))
     return me
 
 
 User = Annotated[dict, Depends(user)]
 Staff = Annotated[dict, Depends(staff)]
+Publisher = Annotated[dict, Depends(publisher)]
+Moderator = Annotated[dict, Depends(moderator)]
 Manager = Annotated[dict, Depends(manager)]
 
 
@@ -137,7 +245,7 @@ def login(payload: Login, request: Request, response: Response, db: DB):
         samesite="strict",
         secure=request.app.state.secure,
     )
-    return {key: row[key] for key in PUBLIC.split(",")}
+    return serialize_user({key: row[key] for key in PUBLIC.split(",")})
 
 
 @router.get("/me")
@@ -199,7 +307,175 @@ def accounts(
         f"SELECT {PUBLIC} FROM users WHERE {where} ORDER BY id DESC LIMIT 50 OFFSET ?",
         [*args, max(0, offset)],
     )
-    return {"items": list(map(dict, rows)), "total": total}
+    return {"items": [serialize_user(r) for r in rows], "total": total}
+
+
+class PermsInput(Input):
+    publish: bool = False
+    publish_scope: Literal["all", "grade", "class"] = "class"
+    notify_individual: bool = False
+    reply_feedback: bool = False
+    manage_accounts: bool = False
+    view_summary: bool = False
+    moderate: bool = False
+
+
+class AccountCreate(Input):
+    username: str = Field(min_length=3, max_length=40)
+    name: str = Field(min_length=1, max_length=40)
+    password: str = Field(default="", max_length=128)
+    role: Literal["student", "teacher"]
+    grade: str = Field(default="", max_length=40)
+    room: str = Field(default="", max_length=40)
+    department: str = Field(default="", max_length=40)
+    titles: list[str] = Field(default_factory=list, max_length=10)
+    perms: PermsInput | None = None
+
+    @model_validator(mode="after")
+    def clean_fields(self):
+        self.username = self.username.strip()
+        self.name = self.name.strip()
+        self.grade = self.grade.strip()
+        self.room = self.room.strip()
+        self.department = self.department.strip()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{2,39}", self.username):
+            raise ValueError("账号需为 3–40 位英文、数字或 ._-")
+        if not self.name or not self.name.isprintable():
+            raise ValueError("姓名无效")
+        if self.room and not self.grade:
+            raise ValueError("填写班级时需同时填写年级")
+        if self.role == "student" and (not self.grade or not self.room):
+            raise ValueError("学生账号需要填写年级和班级")
+        if self.password and len(self.password.strip()) < 6:
+            raise ValueError("自定义密码至少需要 6 位")
+        return self
+
+
+class AccountUpdate(Input):
+    name: str = Field(min_length=1, max_length=40)
+    password: str = Field(default="", max_length=128)
+    role: Literal["student", "teacher"] | None = None
+    grade: str = Field(default="", max_length=40)
+    room: str = Field(default="", max_length=40)
+    department: str = Field(default="", max_length=40)
+    titles: list[str] = Field(default_factory=list, max_length=10)
+    perms: PermsInput | None = None
+
+    @model_validator(mode="after")
+    def clean_fields(self):
+        self.name = self.name.strip()
+        self.grade = self.grade.strip()
+        self.room = self.room.strip()
+        self.department = self.department.strip()
+        if not self.name or not self.name.isprintable():
+            raise ValueError("姓名无效")
+        if self.room and not self.grade:
+            raise ValueError("填写班级时需同时填写年级")
+        if self.password and len(self.password.strip()) < 6:
+            raise ValueError("新密码至少需要 6 位")
+        return self
+
+
+@router.post("/accounts", status_code=201)
+def create_account(payload: AccountCreate, db: DB, me: Manager):
+    if me["role"] != "admin":
+        check(
+            payload.role == "student"
+            and (not me["grade"] or payload.grade == me["grade"])
+            and (not me["room"] or payload.room == me["room"]),
+            "仅可创建管理范围内的学生账号",
+        )
+    dept, titles = validate_dept_titles(payload.department, payload.titles)
+    raw_perms = payload.perms.model_dump() if payload.perms else default_perms(payload.role, payload.grade, payload.room, 0)
+    if me["role"] != "admin":
+        # 非管理员不可授予高于默认学生权限的敏感管理权限
+        raw_perms["manage_accounts"] = False
+        raw_perms["moderate"] = False
+    perms = normalize_perms(raw_perms, payload.role, payload.grade, payload.room, int(raw_perms.get("manage_accounts", False)))
+    raw_pwd = payload.password.strip()
+    temp_pwd = raw_pwd if raw_pwd else ("H" + secrets.token_urlsafe(12))
+    must_change = 0 if raw_pwd else 1
+    with HASH_WORKERS:
+        hashed = password_hash(temp_pwd)
+    with write(db):
+        check(
+            not db.execute("SELECT 1 FROM users WHERE username=?", (payload.username,)).fetchone(),
+            f"账号已存在 {payload.username}",
+            409,
+        )
+        uid = db.execute(
+            """INSERT INTO users(username,name,role,grade,room,manager,department,titles,perms,password,must_change)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                payload.username,
+                payload.name,
+                payload.role,
+                payload.grade,
+                payload.room,
+                int(perms["manage_accounts"]),
+                dept,
+                dump(titles),
+                dump(perms),
+                hashed,
+                must_change,
+            ),
+        ).lastrowid
+        audit(db, me["id"], "create_account", uid)
+    row = db.execute(f"SELECT {PUBLIC} FROM users WHERE id=?", (uid,)).fetchone()
+    return {
+        "user": serialize_user(row),
+        "credentials": [] if raw_pwd else [{"username": payload.username, "password": temp_pwd}],
+    }
+
+
+@router.patch("/accounts/{uid}")
+def update_account(uid: ID, payload: AccountUpdate, db: DB, me: Manager):
+    target(db, me, uid)
+    existing = db.execute(f"SELECT {PUBLIC} FROM users WHERE id=?", (uid,)).fetchone()
+    check(existing, "账号不存在", 404)
+    role_val = payload.role or existing["role"]
+    if me["role"] != "admin":
+        check(
+            role_val == "student"
+            and (not me["grade"] or payload.grade == me["grade"])
+            and (not me["room"] or payload.room == me["room"]),
+            "仅可修改管理范围内的学生账号",
+        )
+    if role_val == "student":
+        check(payload.grade and payload.room, "学生账号需要填写年级和班级", 422)
+    dept, titles = validate_dept_titles(payload.department, payload.titles)
+    raw_perms = payload.perms.model_dump() if payload.perms else json.loads(existing["perms"] or "{}")
+    if me["role"] != "admin":
+        raw_perms["manage_accounts"] = False
+        raw_perms["moderate"] = False
+    perms = normalize_perms(raw_perms, role_val, payload.grade, payload.room, existing["manager"])
+    raw_pwd = payload.password.strip()
+    hashed = None
+    if raw_pwd:
+        with HASH_WORKERS:
+            hashed = password_hash(raw_pwd)
+    with write(db):
+        target(db, me, uid)
+        db.execute(
+            """UPDATE users SET name=?,role=?,grade=?,room=?,manager=?,department=?,titles=?,perms=? WHERE id=?""",
+            (
+                payload.name,
+                role_val,
+                payload.grade,
+                payload.room,
+                int(perms["manage_accounts"]),
+                dept,
+                dump(titles),
+                dump(perms),
+                uid,
+            ),
+        )
+        if hashed:
+            db.execute("UPDATE users SET password=?,must_change=0 WHERE id=?", (hashed, uid))
+            db.execute("DELETE FROM sessions WHERE uid=?", (uid,))
+        audit(db, me["id"], "update_account", uid)
+    row = db.execute(f"SELECT {PUBLIC} FROM users WHERE id=?", (uid,)).fetchone()
+    return serialize_user(row)
 
 
 HEADER = ["账号", "姓名", "角色", "年级", "班级", "可管理学生账号"]

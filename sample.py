@@ -9,14 +9,14 @@ def seed(db):
         if db.execute("SELECT 1 FROM users").fetchone():
             return
         # These public credentials are intentionally exclusive to the demo.
-        for username, name, role, grade, room, manager in [
-            ("admin", "管理员", "admin", "", "", 1),
-            ("teacher", "陈老师", "teacher", "", "", 1),
-            ("teacher2", "林老师", "teacher", "高一", "1班", 0),
-            ("student", "林小禾", "student", "高一", "1班", 0),
+        for username, name, role, grade, room, manager, dept, titles in [
+            ("admin", "管理员", "admin", "", "", 1, "民族教育管理办公室", '["主任/副主任"]'),
+            ("teacher", "陈老师", "teacher", "", "", 1, "民族教育管理办公室", '["内派教师"]'),
+            ("teacher2", "林老师", "teacher", "高一", "1班", 0, "民族教育管理办公室", '["班主任"]'),
+            ("student", "林小禾", "student", "高一", "1班", 0, "新疆籍学生联合会", '["副部长"]'),
         ]:
             db.execute(
-                "INSERT INTO users(username,name,role,grade,room,manager,password) VALUES(?,?,?,?,?,?,?)",
+                "INSERT INTO users(username,name,role,grade,room,manager,department,titles,password) VALUES(?,?,?,?,?,?,?,?,?)",
                 (
                     username,
                     name,
@@ -24,6 +24,8 @@ def seed(db):
                     grade,
                     room,
                     manager,
+                    dept,
+                    titles,
                     password_hash("DemoOnly2026"),
                 ),
             )

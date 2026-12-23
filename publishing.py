@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import Field, model_validator
 
-from accounts import DB, ID, Input, Staff, User, scope
+from accounts import DB, ID, Input, Moderator, Publisher, Staff, User, default_perms, scope
 from db import audit, check, dump, now, write
 
 router = APIRouter(prefix="/api")
@@ -99,8 +99,53 @@ class Reply(Input):
     body: str = Field(min_length=1, max_length=10000)
 
 
-def recipients(db, me, a):
-    where, args = scope(me)
+class ReviewPayload(Input):
+    status: Literal["approved", "rejected"]
+
+
+def user_perms(me):
+    raw = me.get("perms")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw or "{}")
+        except Exception:
+            raw = {}
+    if isinstance(raw, dict) and raw:
+        return raw
+    return default_perms(me["role"], me.get("grade", ""), me.get("room", ""), me.get("manager", 0))
+
+
+def eff_scope(me):
+    p = user_perms(me)
+    pscope = p.get("publish_scope") or ("all" if me["role"] == "admin" else ("class" if me.get("room") else "grade" if me.get("grade") else "all"))
+    if me["role"] == "admin" or pscope == "all":
+        return "1", []
+    where, params = ["role='student'"], []
+    if pscope == "grade":
+        if me.get("grade"):
+            where.append("grade=?")
+            params.append(me["grade"])
+        return " AND ".join(where), params
+    for key in ("grade", "room"):
+        if me.get(key):
+            where.append(key + "=?")
+            params.append(me[key])
+    return " AND ".join(where), params
+
+
+def recipients(db, me, a, allow_reply=False):
+    p = user_perms(me)
+    if not allow_reply:
+        check(me["role"] == "admin" or p.get("publish"), "当前账号无发布权限")
+        pscope = p.get("publish_scope", "class")
+        if me["role"] != "admin":
+            if a.mode == "students":
+                check(p.get("notify_individual"), "当前账号无向个人发布通知权限")
+            elif a.mode == "all":
+                check(pscope == "all" or bool(me.get("grade")), "仅允许按允许的发布范围发送")
+            elif a.mode == "grade":
+                check(pscope in ("all", "grade"), "当前账号仅限按班级范围发布")
+    where, args = eff_scope(me)
     where += " AND active AND role='student'"
     if a.grade:
         where += " AND grade=?"
@@ -120,7 +165,7 @@ def recipients(db, me, a):
 
 @router.get("/groups")
 def groups(db: DB, me: Staff):
-    where, args = scope(me)
+    where, args = eff_scope(me)
     return list(
         map(
             dict,
@@ -135,7 +180,7 @@ def groups(db: DB, me: Staff):
 
 @router.get("/students")
 def students(db: DB, me: Staff, q: str = "", offset: int = Query(0, ge=0, le=10**8)):
-    where, args = scope(me)
+    where, args = eff_scope(me)
     return list(
         map(
             dict,
@@ -150,14 +195,14 @@ def students(db: DB, me: Staff, q: str = "", offset: int = Query(0, ge=0, le=10*
 
 
 @router.post("/audience")
-def count(payload: Audience, db: DB, me: Staff):
+def count(payload: Audience, db: DB, me: Publisher):
     return {"total": len(recipients(db, me, payload))}
 
 
-def publish(db, me, p):
-    ids = recipients(db, me, p.audience)
+def publish(db, me, p, allow_reply=False):
+    ids = recipients(db, me, p.audience, allow_reply=allow_reply)
     scope_label = {
-        "all": "全体学生" if not me["grade"] else (me["grade"] + me["room"]),
+        "all": "全体学生" if not me.get("grade") or user_perms(me).get("publish_scope") == "all" else (me.get("grade", "") + me.get("room", "")),
         "grade": p.audience.grade,
         "class": p.audience.grade + p.audience.room,
         "students": "指定学生",
@@ -192,7 +237,7 @@ def publish(db, me, p):
 
 
 @router.post("/posts", status_code=201)
-def create(payload: Article, db: DB, me: Staff):
+def create(payload: Article, db: DB, me: Publisher):
     with write(db):
         return publish(db, me, payload)
 
@@ -207,7 +252,7 @@ def home(db: DB, me: User):
             count(*) FILTER(WHERE kind='feedback' AND read_at IS NULL) AS feedback,
             count(*) FILTER(WHERE kind IN ('survey','form') AND sent_at IS NULL
                           AND (deadline IS NULL OR deadline>?)) AS pending
-            FROM recipients r JOIN posts p ON r.post=p.id WHERE r.uid=?""",
+            FROM recipients r JOIN posts p ON r.post=p.id WHERE r.uid=? AND p.review_status!='rejected'""",
                 (now(), me["id"]),
             ).fetchone()
         )
@@ -222,19 +267,22 @@ def home(db: DB, me: User):
 
 
 # Never serialize the recipient list, aggregate counts or answers of others to a student.
-def post_query(me, detail=False):
-    cols = "p.id,p.title,p.subtitle,p.kind,p.created,p.updated,p.deadline,u.name AS publisher"
+def post_query(me, detail=False, include_any=False):
+    cols = "p.id,p.author,p.title,p.subtitle,p.kind,p.created,p.updated,p.deadline,p.review_status,u.name AS publisher"
     if detail:
         cols += ",p.body,p.questions"
     source = " FROM posts p JOIN users u ON u.id=p.author"
-    if me["role"] == "student":
+    if me["role"] == "student" and not include_any:
         cols += ",r.read_at,r.sent_at"
         if detail:
             cols += ",r.answers"
-        source += " JOIN recipients r ON r.post=p.id WHERE r.uid=?"
+        source += " JOIN recipients r ON r.post=p.id WHERE r.uid=? AND p.review_status!='rejected'"
     else:
         cols += ",p.total,p.reads,p.submitted,p.audience"
-        source += " WHERE p.author=?"
+        if include_any:
+            source += " WHERE 1=1"
+        else:
+            source += " WHERE p.author=?"
     return "SELECT " + cols + source
 
 
@@ -275,8 +323,12 @@ def posts(
     )
 
 
-def get_post(db, me, pid):
-    row = db.execute(post_query(me, True) + " AND p.id=?", (me["id"], pid)).fetchone()
+def get_post(db, me, pid, allow_mod=False):
+    can_mod = allow_mod and (me["role"] == "admin" or user_perms(me).get("moderate"))
+    if can_mod:
+        row = db.execute(post_query(me, True, include_any=True) + " AND p.id=?", (pid,)).fetchone()
+    else:
+        row = db.execute(post_query(me, True) + " AND p.id=?", (me["id"], pid)).fetchone()
     check(row, "内容不存在或无权访问", 404)
     result = dict(row)
     result["questions"] = json.loads(result["questions"])
@@ -293,7 +345,7 @@ def get_post(db, me, pid):
 
 @router.get("/posts/{pid}")
 def detail(pid: ID, db: DB, me: User):
-    return get_post(db, me, pid)
+    return get_post(db, me, pid, allow_mod=True)
 
 
 @router.patch("/posts/{pid}")
@@ -456,7 +508,8 @@ def submit(pid: ID, payload: Submission, db: DB, me: User):
 
 @router.get("/posts/{pid}/results")
 def results(pid: ID, db: DB, me: Staff, offset: int = Query(0, ge=0, le=10**8)):
-    get_post(db, me, pid)
+    check(me["role"] == "admin" or user_perms(me).get("view_summary"), "无权查看填报总结信息")
+    get_post(db, me, pid, allow_mod=True)
     rows = db.execute(
         """SELECT u.name,u.username,u.grade,u.room,r.read_at,r.sent_at,r.answers
                 FROM recipients r JOIN users u ON r.uid=u.id WHERE r.post=? ORDER BY r.uid LIMIT 50 OFFSET ?""",
@@ -468,14 +521,49 @@ def results(pid: ID, db: DB, me: Staff, offset: int = Query(0, ge=0, le=10**8)):
     ]
 
 
-TEACHERS = """SELECT id,name FROM users WHERE active AND role IN ('teacher','admin')
-          AND (grade='' OR grade=?) AND (room='' OR room=?)"""
+def delete_post_tx(db, pid):
+    media_ids = [r[0] for r in db.execute("SELECT id FROM media WHERE post=?", (pid,))]
+    db.execute("UPDATE feedback SET reply_post=NULL WHERE reply_post=?", (pid,))
+    db.execute("DELETE FROM media WHERE post=?", (pid,))
+    db.execute("DELETE FROM recipients WHERE post=?", (pid,))
+    deleted = db.execute("DELETE FROM posts WHERE id=?", (pid,))
+    return deleted.rowcount, media_ids
+
+
+@router.delete("/posts/{pid}")
+def recall_post(pid: ID, request: Request, db: DB, me: User):
+    can_mod = me["role"] == "admin" or user_perms(me).get("moderate")
+    row = db.execute("SELECT id,author FROM posts WHERE id=?", (pid,)).fetchone()
+    check(row, "内容不存在", 404)
+    check(row["author"] == me["id"] or can_mod, "仅发布者本人或信息管理员可撤回")
+    with write(db):
+        cnt, media_ids = delete_post_tx(db, pid)
+        check(cnt, "内容不存在", 404)
+        audit(db, me["id"], "recall_post", pid)
+    for mid in media_ids:
+        (request.app.state.root / "media" / mid).unlink(missing_ok=True)
+    return {"ok": True}
+
+
+TEACHERS = """SELECT id,name,role,grade,room,department,titles,perms FROM users WHERE active AND role IN ('teacher','admin')"""
 
 
 @router.get("/teachers")
 def teachers(db: DB, me: User):
     check(me["role"] == "student")
-    return list(map(dict, db.execute(TEACHERS, (me["grade"], me["room"]))))
+    out = []
+    for row in db.execute(TEACHERS + " ORDER BY role='admin' DESC, id"):
+        d = dict(row)
+        p = json.loads(d.pop("perms") or "{}")
+        if d["role"] != "admin" and p and not p.get("reply_feedback", True):
+            continue
+        if (not d["grade"] or d["grade"] == me["grade"]) and (not d["room"] or d["room"] == me["room"]):
+            try:
+                d["titles"] = json.loads(d.get("titles") or "[]")
+            except Exception:
+                d["titles"] = []
+            out.append(d)
+    return out
 
 
 @router.post("/messages", status_code=201)
@@ -483,11 +571,13 @@ def message(payload: Message, db: DB, me: User):
     check(me["role"] == "student")
     check(payload.title.strip() and payload.body.strip(), "请填写反馈标题与内容", 422)
     with write(db):
-        check(
-            db.execute(
-                TEACHERS + " AND id=?", (me["grade"], me["room"], payload.teacher)
-            ).fetchone()
-        )
+        trow = db.execute(
+            TEACHERS + " AND id=?", (payload.teacher,)
+        ).fetchone()
+        check(trow, "接收老师不存在")
+        if trow["role"] != "admin":
+            tp = json.loads(trow["perms"] or "{}")
+            check(tp.get("reply_feedback", True), "该老师暂未开放反馈接收")
         last = db.execute(
             "SELECT MAX(created) FROM feedback WHERE student=?", (me["id"],)
         ).fetchone()[0]
@@ -535,6 +625,7 @@ def messages(
 
 @router.post("/messages/{fid}/reply")
 def reply(fid: ID, payload: Reply, db: DB, me: Staff):
+    check(me["role"] == "admin" or user_perms(me).get("reply_feedback"), "当前账号无回复反馈权限")
     check(payload.body.strip(), "请填写回复", 422)
     with write(db):
         row = db.execute(
@@ -552,21 +643,117 @@ def reply(fid: ID, payload: Reply, db: DB, me: Staff):
                 body=payload.body,
                 audience=Audience(mode="students", ids=[row["student"]]),
             ),
+            allow_reply=True,
         )
         db.execute("UPDATE feedback SET reply_post=? WHERE id=?", (post["id"], fid))
     return post
 
 
+@router.delete("/messages/{fid}")
+def recall_message(fid: ID, request: Request, db: DB, me: User):
+    can_mod = me["role"] == "admin" or user_perms(me).get("moderate")
+    row = db.execute("SELECT id,student,reply_post FROM feedback WHERE id=?", (fid,)).fetchone()
+    check(row, "反馈不存在", 404)
+    check(row["student"] == me["id"] or can_mod, "仅发起学生或信息管理员可撤回")
+    media_ids = []
+    with write(db):
+        if row["reply_post"]:
+            _, media_ids = delete_post_tx(db, row["reply_post"])
+        db.execute("DELETE FROM feedback WHERE id=?", (fid,))
+        audit(db, me["id"], "recall_message", fid)
+    for mid in media_ids:
+        (request.app.state.root / "media" / mid).unlink(missing_ok=True)
+    return {"ok": True}
+
+
+@router.delete("/messages/{fid}/reply")
+def recall_reply(fid: ID, request: Request, db: DB, me: User):
+    can_mod = me["role"] == "admin" or user_perms(me).get("moderate")
+    row = db.execute("SELECT id,teacher,reply_post FROM feedback WHERE id=?", (fid,)).fetchone()
+    check(row, "反馈不存在", 404)
+    check(row["reply_post"], "该反馈暂无回复", 404)
+    check(row["teacher"] == me["id"] or can_mod, "仅回复老师或信息管理员可撤回")
+    with write(db):
+        _, media_ids = delete_post_tx(db, row["reply_post"])
+        audit(db, me["id"], "recall_reply", fid)
+    for mid in media_ids:
+        (request.app.state.root / "media" / mid).unlink(missing_ok=True)
+    return {"ok": True}
+
+
 @router.get("/messages/{fid}")
 def get_message(fid: ID, db: DB, me: User):
+    can_mod = me["role"] == "admin" or user_perms(me).get("moderate")
     student = me["role"] == "student"
-    sql = """SELECT f.id,f.title,f.body,f.created,f.reply_post,u.name,u.grade,u.room,p.body AS reply
+    sql = """SELECT f.id,f.student,f.teacher,f.title,f.body,f.created,f.reply_post,u.name,u.grade,u.room,p.body AS reply
           FROM feedback f LEFT JOIN posts p ON p.id=f.reply_post JOIN users u ON """
-    sql += (
-        "u.id=f.teacher WHERE f.student=?"
-        if student
-        else "u.id=f.student WHERE f.teacher=?"
-    )
-    row = db.execute(sql + " AND f.id=?", (me["id"], fid)).fetchone()
+    sql += "u.id=f.teacher" if student else "u.id=f.student"
+    if can_mod:
+        row = db.execute(sql + " WHERE f.id=?", (fid,)).fetchone()
+    elif student:
+        row = db.execute(sql + " WHERE f.student=? AND f.id=?", (me["id"], fid)).fetchone()
+    else:
+        row = db.execute(sql + " WHERE f.teacher=? AND f.id=?", (me["id"], fid)).fetchone()
     check(row, "反馈不存在", 404)
     return dict(row)
+
+
+@router.get("/moderation/items")
+def moderation_items(
+    db: DB,
+    me: Moderator,
+    kind: str = "all",
+    status: str = "all",
+    q: str = "",
+    offset: int = Query(0, ge=0, le=10**8),
+):
+    items = []
+    q_low = q.strip().lower()
+    if kind in ("all", "notice", "news", "form", "survey", "tools"):
+        p_sql = """SELECT p.id,p.kind,p.title,p.subtitle,p.body,p.audience,p.created,p.review_status,
+                          u.name AS author_name,u.username AS author_username
+                   FROM posts p JOIN users u ON u.id=p.author
+                   WHERE p.kind!='feedback'"""
+        args = []
+        if kind == "tools":
+            p_sql += " AND p.kind IN ('form','survey')"
+        elif kind != "all":
+            p_sql += " AND p.kind=?"
+            args.append(kind)
+        if status in ("approved", "pending", "rejected"):
+            p_sql += " AND p.review_status=?"
+            args.append(status)
+        if q_low:
+            p_sql += " AND (instr(lower(p.title),?) OR instr(lower(u.name),?) OR instr(lower(u.username),?))"
+            args.extend([q_low, q_low, q_low])
+        for r in db.execute(p_sql, args):
+            d = dict(r)
+            d["item_type"] = "post"
+            d["snippet"] = (d.pop("body", "") or "")[:120]
+            items.append(d)
+    if kind in ("all", "feedback") and status in ("all", "approved"):
+        f_sql = """SELECT f.id,'feedback' AS kind,f.title,'' AS subtitle,f.body,
+                          ('发送给 ' || t.name) AS audience,f.created,'approved' AS review_status,
+                          s.name AS author_name,s.username AS author_username,f.reply_post
+                   FROM feedback f JOIN users s ON s.id=f.student JOIN users t ON t.id=f.teacher WHERE 1=1"""
+        f_args = []
+        if q_low:
+            f_sql += " AND (instr(lower(f.title),?) OR instr(lower(s.name),?) OR instr(lower(s.username),?))"
+            f_args.extend([q_low, q_low, q_low])
+        for r in db.execute(f_sql, f_args):
+            d = dict(r)
+            d["item_type"] = "feedback"
+            d["snippet"] = (d.pop("body", "") or "")[:120]
+            items.append(d)
+    items.sort(key=lambda x: (x["created"], x["id"]), reverse=True)
+    return {"items": items[offset : offset + 50], "total": len(items)}
+
+
+@router.post("/moderation/posts/{pid}/review")
+def moderation_review_post(pid: ID, payload: ReviewPayload, db: DB, me: Moderator):
+    with write(db):
+        row = db.execute("SELECT id FROM posts WHERE id=?", (pid,)).fetchone()
+        check(row, "内容不存在", 404)
+        db.execute("UPDATE posts SET review_status=? WHERE id=?", (payload.status, pid))
+        audit(db, me["id"], "review_" + payload.status, pid)
+    return {"ok": True, "status": payload.status}

@@ -436,7 +436,9 @@ const label = {
   messages: "学生反馈",
   todo: "我的待办",
   profile: "个人中心",
-  settings: "简介与设置",
+  settings: "设置",
+  about: "软件介绍",
+  moderation: "信息管理",
 };
 const role = { student: "学生", teacher: "教师", admin: "管理员" };
 const types = { single: "单选", multiple: "多选", short: "短答", long: "长答" };
@@ -479,6 +481,7 @@ const paths = {
   info: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z M12 16v-4 M12 8h.01",
   palette: "M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.2 0-1.1.9-2 2-2h2.3A4.7 4.7 0 0 0 21 9.8C21 6 17 3 12 3Z M7.5 11.5h.01 M10.5 7.5h.01 M14.5 7.5h.01 M17 11h.01",
   sparkles: "M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3Z M19 17l.9 2.1L22 20l-2.1.9L19 23l-.9-2.1L16 20l2.1-.9L19 17Z",
+  shield: "M12 3l7 3v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3Z M9 12l2 2 4-4",
 };
 
 const icon = (k) =>
@@ -649,8 +652,36 @@ const pwdField = (labelText, name, attrs) =>
   `<label>${labelText}<div class="pwd-wrap"><input type="password" name="${name}" ${attrs}><button type="button" class="pwd-toggle" data-action="toggle-pwd" aria-label="显示密码" aria-pressed="false">${icon("eye")}</button></div></label>`;
 
 const student = () => me && me.role === "student";
+const perms = () => (me && me.perms) || {};
+const canPublish = () => Boolean(me && (me.role === "admin" || (!student() && perms().publish !== false) || (student() && perms().publish)));
 const canManage = () =>
-  Boolean(me && !student() && (me.manager || me.role === "admin"));
+  Boolean(me && (me.role === "admin" || me.manager || perms().manage_accounts));
+const canModerate = () => Boolean(me && (me.role === "admin" || perms().moderate));
+const canViewSummary = () => Boolean(me && (me.role === "admin" || (!student() && perms().view_summary !== false) || perms().view_summary));
+const canNotifyIndividual = () => Boolean(me && (me.role === "admin" || (!student() && perms().notify_individual !== false) || perms().notify_individual));
+const publishScope = () => {
+  if (!me || me.role === "admin") return "all";
+  return perms().publish_scope || (me.room ? "class" : me.grade ? "grade" : "all");
+};
+
+const DEPARTMENTS = [
+  { id: "", name: "无", titles: [] },
+  {
+    id: "新疆籍学生联合会",
+    name: "新疆籍学生联合会",
+    titles: ["无", "主席", "副主席", "部长", "副部长"],
+  },
+  {
+    id: "民族教育管理办公室",
+    name: "民族教育管理办公室",
+    titles: ["主任/副主任", "内派教师", "班主任"],
+  },
+];
+let editingAccountId = null;
+let accTab = "create";
+let modKind = "all";
+let modStatus = "all";
+let modOffset = 0;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 let lastLightboxTrigger = null;
@@ -1026,7 +1057,7 @@ function shell(tab, body, opts = {}) {
     accounts: "账号",
   };
   const navKeys = ["home", "news", "notice", "tools", "feedback"];
-  const shellKey = `${me.username}|${me.role}|${canManage() ? 1 : 0}|${demo ? 1 : 0}`;
+  const shellKey = `${me.username}|${me.role}|${canManage() ? 1 : 0}|${canModerate() ? 1 : 0}|${canPublish() ? 1 : 0}|${demo ? 1 : 0}`;
   const existingShell = root.querySelector(".shell");
 
   if (existingShell && existingShell.dataset.shellKey === shellKey) {
@@ -1121,14 +1152,23 @@ function shell(tab, body, opts = {}) {
     )
     .join("");
 
-  const extraSideNav = canManage()
-    ? btn(
-        "go:accounts",
-        `${icon("accounts")}<span class="nav-label-full">账号管理</span><span class="nav-label-short">${shortLabel.accounts}</span>`,
-        "nav-btn" + (tab === "accounts" ? " active" : ""),
-        `data-nav-key="accounts"${tab === "accounts" ? ' aria-current="page"' : ""}`,
-      )
-    : "";
+  const extraSideNav =
+    (canModerate()
+      ? btn(
+          "go:moderation",
+          `${icon("shield")}<span class="nav-label-full">信息管理</span><span class="nav-label-short">审核</span>`,
+          "nav-btn" + (tab === "moderation" ? " active" : ""),
+          `data-nav-key="moderation"${tab === "moderation" ? ' aria-current="page"' : ""}`,
+        )
+      : "") +
+    (canManage()
+      ? btn(
+          "go:accounts",
+          `${icon("accounts")}<span class="nav-label-full">账号管理</span><span class="nav-label-short">${shortLabel.accounts}</span>`,
+          "nav-btn" + (tab === "accounts" ? " active" : ""),
+          `data-nav-key="accounts"${tab === "accounts" ? ' aria-current="page"' : ""}`,
+        )
+      : "");
 
   const bottomNav = navKeys
     .map((k) =>
@@ -1141,8 +1181,8 @@ function shell(tab, body, opts = {}) {
     )
     .join("");
 
-  const fabAction = student() ? "go:write" : "go:create/notice";
-  const fabLabel = student() ? "提交反馈" : "发布通知";
+  const fabAction = student() ? "go:write" : canPublish() ? "go:create/notice" : "go:profile";
+  const fabLabel = student() ? "提交反馈" : canPublish() ? "发布通知" : "个人中心";
 
   root.innerHTML = `
   <div class="shell" data-shell-key="${esc(shellKey)}">
@@ -1151,7 +1191,7 @@ function shell(tab, body, opts = {}) {
         <img class="brand-emblem" src="/static/emblem.png" alt="上海市金山中学校徽" decoding="async" />
         <div class="brand-meta">
           <span>红柳云</span>
-          <small>金山中学新疆部</small>
+          <small>金山中学 · 新疆籍</small>
         </div>
       </div>
 
@@ -1161,8 +1201,14 @@ function shell(tab, body, opts = {}) {
         ${sideNav}
         ${extraSideNav}
         ${btn(
+          "go:about",
+          `${icon("info")}<span class="nav-label-full">软件介绍</span><span class="nav-label-short">介绍</span>`,
+          "nav-btn nav-btn-subtle" + (tab === "about" ? " active" : ""),
+          `data-nav-key="about"${tab === "about" ? ' aria-current="page"' : ""}`,
+        )}
+        ${btn(
           "go:settings",
-          `${icon("settings")}<span class="nav-label-full">简介与设置</span><span class="nav-label-short">设置</span>`,
+          `${icon("settings")}<span class="nav-label-full">设置</span><span class="nav-label-short">设置</span>`,
           "nav-btn nav-btn-subtle" + (tab === "settings" ? " active" : ""),
           `data-nav-key="settings"${tab === "settings" ? ' aria-current="page"' : ""}`,
         )}
@@ -1287,7 +1333,7 @@ function loginView() {
           <img class="login-logo brand-emblem" src="/static/emblem.png" alt="上海市金山中学校徽" />
           <p class="login-eyebrow">上海市金山中学</p>
           <h1>红柳云</h1>
-          <p class="login-subtitle">新疆学生智慧管理系统</p>
+          <p class="login-subtitle">新疆籍学生智慧管理系统</p>
           <p class="login-desc">通知公告、校园资讯、问题反馈、问卷填报与文件分发一体化平台，适配华为擎云 C5e 平板与手机浏览器。</p>
           ${moodEnabled ? `<p class="login-mood"><span class="term-chip${mood.isTerm ? " is-term" : ""}">${esc(mood.chip)}</span><span>${esc(mood.line)}</span></p>` : ""}
           <div class="login-mode-row">
@@ -1316,7 +1362,7 @@ function loginView() {
         }
       </form>
     </div>
-    <footer class="login-foot">红柳云 · 上海市金山中学新疆部 · <button type="button" class="foot-link" data-action="go:settings">简介与设置</button></footer>
+    <footer class="login-foot">红柳云 · 上海市金山中学新疆籍学生智慧管理系统 · <button type="button" class="foot-link" data-action="go:about">软件介绍</button> · <button type="button" class="foot-link" data-action="go:settings">设置</button></footer>
   </div>`;
   updateModeButtons();
 }
@@ -1331,7 +1377,7 @@ async function login(data) {
 function hero() {
   const mood = getAmbientMood();
   const sub = student()
-    ? `上海市金山中学 · ${esc(me.grade + me.room) || "新疆部"}${moodEnabled ? ` · ${esc(mood.line)}` : ""}`
+    ? `上海市金山中学 · ${esc(me.grade + me.room) || "新疆籍"}${moodEnabled ? ` · ${esc(mood.line)}` : ""}`
     : `当前有 ${counts.pending} 条学生反馈待回复 · 已发布 ${counts.published} 篇内容${moodEnabled ? ` · ${esc(mood.slotLine)}` : ""}`;
   const cta = student()
     ? btn("go:write", `${icon("plus")}提交反馈`, "primary")
@@ -1462,7 +1508,7 @@ function profile() {
       <span class="avatar" style="width:52px;height:52px;font-size:20px;">${safeInitial(me.name)}</span>
       <div>
         <h2 style="font-size:20px;">${esc(me.name)}</h2>
-        <p class="muted">${role[me.role]} · ${esc(me.username)} · ${esc(me.grade + me.room) || "全校范围"}</p>
+        <p class="muted">${role[me.role]} · ${esc(me.username)} · ${esc(me.grade + me.room) || "全校范围"}${me.department ? ` · ${esc(me.department)}${me.titles?.length ? `（${esc(me.titles.join(" / "))}）` : ""}` : ""}</p>
       </div>
     </div>
     <div class="stack" style="gap:8px;padding-top:10px;border-top:1px solid var(--border-color);">
@@ -1471,7 +1517,9 @@ function profile() {
     </div>
     <div class="flex" style="padding-top:8px;border-top:1px solid var(--border-color);">
       ${canManage() ? btn("go:accounts", `${icon("accounts")}<span>账号管理</span>`, "soft") : ""}
-      ${btn("go:settings", `${icon("settings")}<span>简介与设置</span>`, "soft")}
+      ${canModerate() ? btn("go:moderation", `${icon("shield")}<span>信息管理</span>`, "soft") : ""}
+      ${btn("go:about", `${icon("info")}<span>软件介绍</span>`, "soft")}
+      ${btn("go:settings", `${icon("settings")}<span>设置</span>`, "soft")}
       ${btn("go:password", "修改密码", "soft")}
       ${btn("logout", "退出登录", "danger-btn")}
     </div>
@@ -1509,21 +1557,96 @@ function passwordView() {
   }
 }
 
-/* ---------------- ③-b 简介与外观设置 ---------------- */
-function settingsView() {
+/* ---------------- ③-b 软件介绍（独立页面） & 外观设置 ---------------- */
+function aboutView() {
+  const features = [
+    { name: "通知与资讯分发", desc: "支持面向全体、按年级、按班级或个人发送公告与校园图文短片，自动统计已读进度。" },
+    { name: "问卷与填报工具", desc: "支持单选、多选、短答与长答题目及截止时间管理，实时生成汇总图表并导出 CSV。" },
+    { name: "实名一对一反馈", desc: "学生可直接选定新疆籍管理办公室或任课老师提交意见，教师端逐一回复且支持随时撤回。" },
+    { name: "信息管理与分级权限", desc: "按部门（新疆籍学生联合会 / 民族教育管理办公室）、多选职务及 7 项细粒度权限进行统筹审核。" },
+  ];
   const credits = [
     { role: "项目策划", name: "待补充", note: "需求梳理与产品规划" },
     { role: "前端设计与开发", name: "待补充", note: "界面视觉与交互体验" },
     { role: "后端与部署维护", name: "待补充", note: "服务架构与校园内网部署" },
-    { role: "支持单位", name: "上海市金山中学新疆部", note: "业务指导与场景共创", verified: true },
+    { role: "支持单位", name: "上海市金山中学新疆籍学生管理办公室", note: "业务指导与场景共创", mark: "金", tag: "单位", verified: true },
   ];
   const body = `
   <div class="settings-grid">
     <section class="card stack">
       <div class="settings-head">
+        ${icon("info")}
+        <div>
+          <h2>红柳云 · 软件介绍</h2>
+          <small class="muted">上海市金山中学新疆籍学生智慧管理系统</small>
+        </div>
+      </div>
+      <p class="muted" style="line-height:1.7;">红柳云面向上海市金山中学新疆籍师生与学生联合会打造，覆盖通知公告、校园资讯、问卷填报、问题反馈、信息审核与账号管理全流程，并针对华为擎云 C5e 平板横竖屏及弱网环境进行了专项适配。</p>
+      <div class="about-feature-grid">
+        ${features
+          .map(
+            (f) => `<div class="about-feature-item">
+              <b>${esc(f.name)}</b>
+              <small>${esc(f.desc)}</small>
+            </div>`,
+          )
+          .join("")}
+      </div>
+    </section>
+
+    <section class="card stack">
+      <div class="settings-head">
+        ${icon("sparkles")}
+        <div>
+          <h2>策划与创作者</h2>
+          <small class="muted">后续将在此补充项目策划与制作成员信息</small>
+        </div>
+      </div>
+      <div class="credits-list">
+        ${credits
+          .map(
+            (c) => `<div class="credit-item${c.verified ? " is-filled" : ""}">
+              <span class="credit-avatar" aria-hidden="true">${esc(c.mark || (c.verified ? "金" : "+"))}</span>
+              <div class="credit-info">
+                <b>${esc(c.name)}</b>
+                <small>${esc(c.role)} · ${esc(c.note)}</small>
+              </div>
+              <span class="state${c.verified ? " done" : ""}">${esc(c.tag || (c.verified ? "单位" : "预留"))}</span>
+            </div>`,
+          )
+          .join("")}
+      </div>
+    </section>
+  </div>`;
+
+  if (!me) {
+    root.innerHTML = `
+    <div class="login-shell settings-guest-shell">
+      <div class="settings-guest-wrap">
+        <div class="settings-guest-bar">
+          ${btn("back:login", `${icon("back")}<span>返回登录</span>`, "back-btn")}
+          <b>软件介绍</b>
+          <span class="space"></span>
+          ${btn("go:settings", `${icon("settings")}<span>设置</span>`, "soft")}
+          ${btn("mode", modeIcon(), "mode-btn")}
+        </div>
+        ${body}
+      </div>
+    </div>`;
+    updateModeButtons();
+  } else {
+    shell("about", body, { title: "软件介绍", back: "home" });
+  }
+}
+
+function settingsView() {
+  const body = `
+  <div class="settings-single-wrap">
+    <section class="card stack">
+      <div class="settings-head">
         ${icon("palette")}
         <div>
-          <h2>外观与主题</h2>
+          <h2>外观与偏好设置</h2>
           <small class="muted">设置仅保存在当前设备浏览器，切换后即时生效</small>
         </div>
       </div>
@@ -1560,30 +1683,6 @@ function settingsView() {
         </button>
       </div>
     </section>
-
-    <section class="card stack">
-      <div class="settings-head">
-        ${icon("sparkles")}
-        <div>
-          <h2>策划与创作者</h2>
-          <small class="muted">后续将在此补充项目策划与制作成员信息</small>
-        </div>
-      </div>
-      <div class="credits-list">
-        ${credits
-          .map(
-            (c) => `<div class="credit-item${c.verified ? " is-filled" : ""}">
-              <span class="credit-avatar" aria-hidden="true">${c.verified ? "金" : "+"}</span>
-              <div class="credit-info">
-                <b>${esc(c.name)}</b>
-                <small>${esc(c.role)} · ${esc(c.note)}</small>
-              </div>
-              <span class="state${c.verified ? " done" : ""}">${c.verified ? "单位" : "预留"}</span>
-            </div>`,
-          )
-          .join("")}
-      </div>
-    </section>
   </div>`;
 
   if (!me) {
@@ -1592,8 +1691,9 @@ function settingsView() {
       <div class="settings-guest-wrap">
         <div class="settings-guest-bar">
           ${btn("back:login", `${icon("back")}<span>返回登录</span>`, "back-btn")}
-          <b>简介与设置</b>
+          <b>设置</b>
           <span class="space"></span>
+          ${btn("go:about", `${icon("info")}<span>软件介绍</span>`, "soft")}
           ${btn("mode", modeIcon(), "mode-btn")}
         </div>
         ${body}
@@ -1602,7 +1702,7 @@ function settingsView() {
     updateModeButtons();
     updateThemeButtons();
   } else {
-    shell("settings", body, { title: "简介与设置", back: "home" });
+    shell("settings", body, { title: "设置", back: "home" });
     updateThemeButtons();
   }
 }
@@ -1615,10 +1715,13 @@ async function listing(page, filter, rev) {
 
   let controls = "";
   if (!student() && !full) {
-    controls =
-      page === "tools"
-        ? `<div class="flex">${btn("go:create/form", `${icon("plus")}发布填报`, "primary")}${btn("go:create/survey", `${icon("plus")}创建问卷`, "soft")}</div>`
-        : btn("go:create/" + page, `${icon("plus")}发布${label[page]}`, "primary");
+    if (page === "tools") {
+      controls = `<div class="flex">${canPublish() ? btn("go:create/form", `${icon("plus")}发布填报`, "primary") + btn("go:create/survey", `${icon("plus")}创建问卷`, "soft") : ""}${canModerate() ? btn("go:moderation", `${icon("shield")}信息管理`, "soft") : ""}</div>`;
+    } else if (canPublish() && page !== "feedback") {
+      controls = btn("go:create/" + page, `${icon("plus")}发布${label[page]}`, "primary");
+    } else if (canModerate() && page === "feedback") {
+      controls = btn("go:moderation", `${icon("shield")}信息管理`, "soft");
+    }
   }
   if (student() && page === "feedback") {
     controls = btn("go:write", `${icon("plus")}提交反馈`, "primary");
@@ -2128,7 +2231,7 @@ async function detail(id, back, rev) {
   const readPct = p.total ? Math.round((p.reads / p.total) * 100) : 0;
   const subPct = p.total ? Math.round((p.submitted / p.total) * 100) : 0;
 
-  const results = !student()
+  const results = !student() && canViewSummary()
     ? `<section class="card stack">
         <div class="flex" style="justify-content:space-between;">
           <h2>收件与统计概况</h2>
@@ -2154,15 +2257,21 @@ async function detail(id, back, rev) {
       </section>`
     : "";
 
+  const canModifyPost = Boolean(me && (p.author === me.id || canModerate()));
   const body = `
     <article class="card article-card">
       <div class="flex" style="justify-content:space-between;align-items:flex-start;">
         <div class="flex">
           <span class="badge ${p.kind}">${label[p.kind]}</span>
+          ${p.review_status === "rejected" ? `<span class="state rejected">已驳回</span>` : ""}
           <span class="muted">${esc(p.publisher)} · ${date(p.created, true)}${p.updated ? ` · 已编辑 ${date(p.updated)}` : ""}</span>
           ${p.deadline ? `<span class="state ${closed ? "" : "unread"}">${closed ? "已截止 " : "截止 "}${date(p.deadline, true)}</span>` : ""}
         </div>
-        ${!student() ? btn("go:edit/" + p.id, "编辑内容", "soft") : ""}
+        ${
+          canModifyPost
+            ? `<div class="flex">${btn("go:edit/" + p.id, "编辑内容", "soft")}${btn("recall-post:" + p.id, "撤回", "danger-btn")}</div>`
+            : ""
+        }
       </div>
       <h1>${esc(p.title)}</h1>
       ${p.subtitle ? `<p class="subtitle">${esc(p.subtitle)}</p>` : ""}
@@ -2208,12 +2317,21 @@ async function writeMessage(rev) {
   <form id="write" class="card stack" data-draft-scope="write">
     <h2>提交反馈</h2>
     ${draft ? `<div class="draft-banner" id="draft-banner"><span>已恢复上次反馈草稿（${formatDraftTime(draft.at)}）</span>${btn("discard-draft:write", "清空草稿", "link")}</div>` : ""}
-    <label>发送给
-      <select name="teacher" required>
-        <option value="">选择接收人</option>
-        ${teachers.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}
-      </select>
-    </label>
+    <div class="stack" style="gap:8px;">
+      <span class="setting-label">反馈对象（勾选接收老师）</span>
+      <div class="choice-grid">
+        ${
+          teachers.length
+            ? teachers
+                .map((t, idx) => {
+                  const sub = [t.department, Array.isArray(t.titles) && t.titles.length ? t.titles.join(" / ") : "", t.grade + t.room].filter(Boolean).join(" · ");
+                  return `<label class="choice-pill"><input type="radio" name="teacher" value="${t.id}" ${idx === 0 && !draft?.data?.teacher ? "checked" : ""} required><span class="choice-pill-meta"><span>${esc(t.name)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
+                })
+                .join("")
+            : `<p class="muted">暂无可接收反馈的老师</p>`
+        }
+      </div>
+    </div>
     <label>标题<input name="title" required maxlength="120" placeholder="简短概括反馈内容"></label>
     <label>内容<textarea name="body" maxlength="5000" required placeholder="请详细描述你的建议或遇到的问题"></textarea></label>
     <p class="muted">仅你和所选老师可见。每人每小时最多提交一条反馈，输入内容自动暂存为草稿。</p>
@@ -2222,7 +2340,10 @@ async function writeMessage(rev) {
   shell("feedback", body, { title: "提交反馈", back: "feedback" });
   if (draft && $("#write")) {
     const f = $("#write");
-    if (draft.data.teacher) f.elements.teacher.value = String(draft.data.teacher);
+    if (draft.data.teacher) {
+      const targetRadio = f.querySelector(`input[name="teacher"][value="${CSS.escape(String(draft.data.teacher))}"]`);
+      if (targetRadio) targetRadio.checked = true;
+    }
     if (draft.data.title) f.elements.title.value = draft.data.title;
     if (draft.data.body) f.elements.body.value = draft.data.body;
   }
@@ -2235,12 +2356,17 @@ async function message(id, back, rev) {
     await api("posts/" + m.reply_post + "/read", {}).catch(() => {});
     if (rev !== revision) return;
   }
+  const canRecallMsg = Boolean(me && (m.student === me.id || student() || canModerate()));
+  const canRecallReply = Boolean(me && m.reply && (m.teacher === me.id || canModerate()));
   const replyDraft = !student() && !m.reply ? loadDraft("reply:" + id) : null;
   const body = `
   <section class="card stack">
-    <div class="flex">
-      <span class="badge feedback">反馈</span>
-      <span class="muted">${student() ? "发送给 " : esc(m.grade + m.room) + " "}${esc(m.name)} · ${date(m.created, true)}</span>
+    <div class="flex" style="justify-content:space-between;">
+      <div class="flex">
+        <span class="badge feedback">反馈</span>
+        <span class="muted">${student() ? "发送给 " : esc(m.grade + m.room) + " "}${esc(m.name)} · ${date(m.created, true)}</span>
+      </div>
+      ${canRecallMsg ? btn("recall-msg:" + m.id, "撤回反馈", "danger-btn") : ""}
     </div>
     <h2>${esc(m.title)}</h2>
     <p class="body">${esc(m.body)}</p>
@@ -2248,7 +2374,10 @@ async function message(id, back, rev) {
   ${
     m.reply
       ? `<section class="card stack">
-           <div class="flex"><span class="badge feedback">老师回复</span></div>
+           <div class="flex" style="justify-content:space-between;">
+             <span class="badge feedback">老师回复</span>
+             ${canRecallReply ? btn("recall-reply:" + m.id, "撤回回复", "soft") : ""}
+           </div>
            <p class="body">${esc(m.reply)}</p>
          </section>`
       : student()
@@ -2522,14 +2651,14 @@ async function composer(kind, rev, editPost = null) {
              </div>
            </section>`
         : `<section class="card stack">
-             <label>发布对象
-               <select id="mode">
-                 <option value="all">${me.grade ? "管理范围内全体" : "全体学生"}</option>
-                 <option value="grade">按年级</option>
-                 <option value="class">按班级</option>
-                 <option value="students">指定学生</option>
-               </select>
-             </label>
+             <span class="setting-label">发布对象（点选接收范围）</span>
+             <div class="choice-grid" role="radiogroup" aria-label="发布对象">
+               <label class="choice-pill"><input type="radio" name="aud_mode" value="all" ${publishScope() === "all" || me.grade ? "checked" : "disabled"}><span>${publishScope() === "all" ? "全体学生" : me.grade ? "管理范围内全体" : "全体学生（无权限）"}</span></label>
+               <label class="choice-pill"><input type="radio" name="aud_mode" value="grade" ${publishScope() === "class" ? "disabled" : publishScope() === "grade" && !me.grade ? "checked" : ""}><span>按年级</span></label>
+               <label class="choice-pill"><input type="radio" name="aud_mode" value="class" ${publishScope() === "class" && !me.grade ? "checked" : ""}><span>按班级</span></label>
+               <label class="choice-pill"><input type="radio" name="aud_mode" value="students" ${!canNotifyIndividual() ? "disabled" : ""}><span>单个 / 指定学生</span></label>
+             </div>
+             <input type="hidden" id="mode" value="${publishScope() === "all" || me.grade ? "all" : publishScope()}">
              <div id="range" class="stack"></div>
              <div class="flex" style="justify-content:space-between;">
                <p id="count" class="red"></p>
@@ -2570,7 +2699,13 @@ async function composer(kind, rev, editPost = null) {
     renderExistingMedia();
   } else {
     if (draft && $("#publish")) applyPublishDraft($("#publish"), draft.data);
-    if (draft?.data?.mode && $("#mode")) $("#mode").value = draft.data.mode;
+    if (draft?.data?.mode && $("#mode")) {
+      const targetRadio = $(`#publish input[name="aud_mode"][value="${CSS.escape(draft.data.mode)}"]`);
+      if (targetRadio && !targetRadio.disabled) {
+        targetRadio.checked = true;
+        $("#mode").value = draft.data.mode;
+      }
+    }
   }
   bindDropzone();
   if (!editPost) {
@@ -3000,6 +3135,73 @@ function previewCsvImport(text) {
   </div>`;
 }
 
+function renderAccountTitles(dept, selectedTitles = []) {
+  const box = $("#acc-titles-box");
+  if (!box) return;
+  const info = DEPARTMENTS.find((d) => d.id === dept) || DEPARTMENTS[0];
+  if (!info.titles.length) {
+    box.innerHTML = `<small class="muted">选择“新疆籍学生联合会”或“民族教育管理办公室”后可多选对应职务。</small>`;
+    return;
+  }
+  const set = new Set(selectedTitles || []);
+  box.innerHTML = `<div class="stack" style="gap:6px;">
+    <span class="setting-label">职务（可多选${dept === "新疆籍学生联合会" ? " · 结合上方年级与班级展示" : ""}）</span>
+    <div class="choice-grid">
+      ${info.titles
+        .map(
+          (t) => `<label class="choice-pill"><input type="checkbox" class="acc-title-chk" value="${esc(t)}" ${set.has(t) ? "checked" : ""}><span>${esc(t)}</span></label>`,
+        )
+        .join("")}
+    </div>
+  </div>`;
+}
+
+function defaultAccountPermsForRole(roleVal) {
+  const isTeacher = roleVal === "teacher";
+  return {
+    publish: isTeacher,
+    publish_scope: isTeacher ? "grade" : "class",
+    notify_individual: isTeacher,
+    reply_feedback: isTeacher,
+    manage_accounts: false,
+    view_summary: isTeacher,
+    moderate: false,
+  };
+}
+
+function applyAccountFormValues(user = null) {
+  const form = $("#acc-form");
+  if (!form) return;
+  editingAccountId = user ? user.id : null;
+  if ($("#acc-form-title")) {
+    $("#acc-form-title").textContent = user ? `编辑账号：${user.username}` : "新增 / 编辑单个账号";
+  }
+  if ($("#acc-cancel-edit")) $("#acc-cancel-edit").hidden = !user;
+  form.elements.username.value = user ? user.username : "";
+  form.elements.username.readOnly = Boolean(user);
+  form.elements.name.value = user ? user.name : "";
+  form.elements.password.value = "";
+  form.elements.password.placeholder = user ? "留空则保持原密码不变" : "留空则自动生成临时密码";
+  const rVal = user ? (user.role === "admin" ? "teacher" : user.role) : "student";
+  form.elements.role.value = rVal;
+  form.elements.grade.value = user ? user.grade || "" : "";
+  form.elements.room.value = user ? user.room || "" : "";
+  const deptVal = user ? user.department || "" : "";
+  form.elements.department.value = deptVal;
+  renderAccountTitles(deptVal, user ? user.titles || [] : []);
+
+  const p = (user && user.perms) || defaultAccountPermsForRole(rVal);
+  if (form.elements.p_publish) form.elements.p_publish.checked = Boolean(p.publish);
+  const scopeVal = p.publish_scope || "class";
+  const sr = form.querySelector(`input[name="p_scope"][value="${scopeVal}"]`);
+  if (sr) sr.checked = true;
+  if (form.elements.p_notify_ind) form.elements.p_notify_ind.checked = Boolean(p.notify_individual);
+  if (form.elements.p_reply) form.elements.p_reply.checked = Boolean(p.reply_feedback);
+  if (form.elements.p_manage) form.elements.p_manage.checked = Boolean(p.manage_accounts);
+  if (form.elements.p_summary) form.elements.p_summary.checked = Boolean(p.view_summary);
+  if (form.elements.p_moderate) form.elements.p_moderate.checked = Boolean(p.moderate);
+}
+
 function renderFilteredAccounts() {
   const box = $("#accounts");
   if (!box) return;
@@ -3025,16 +3227,20 @@ function renderFilteredAccounts() {
   }
   box.innerHTML =
     filtered
-      .map(
-        (u) => `<label class="item">
+      .map((u) => {
+        const deptStr = u.department
+          ? `${u.department}${u.titles?.length ? `（${u.titles.join(" / ")}）` : ""}`
+          : "";
+        return `<div class="item acc-item-row">
           ${u.role === "admin" ? "" : `<input class="acc" value="${u.id}" type="checkbox" ${accountIds.has(u.id) ? "checked" : ""}>`}
           <div class="info">
             <b>${esc(u.name)} · ${esc(u.username)}</b>
-            <div class="meta">${role[u.role]}<span>·</span>${esc(u.grade + u.room) || "全校"}${u.manager && u.role === "teacher" ? "<span>·</span>可管理学生" : ""}</div>
+            <div class="meta">${role[u.role]}<span>·</span>${esc(u.grade + u.room) || "全校"}${deptStr ? `<span>·</span>${esc(deptStr)}` : ""}${u.perms?.moderate ? "<span>·</span>信息审核" : ""}${u.manager && u.role === "teacher" ? "<span>·</span>账号管理" : ""}</div>
           </div>
           <span class="state ${u.active ? (u.must_change ? "unread" : "done") : ""}">${u.active ? (u.must_change ? "待改密" : "正常") : "已停用"}</span>
-        </label>`,
-      )
+          ${u.role === "admin" ? "" : btn("edit-acc:" + u.id, "编辑", "soft acc-edit-btn")}
+        </div>`;
+      })
       .join("") || empty("暂无匹配账号", "调整筛选条件或清空搜索关键词");
   updateSelected();
 }
@@ -3043,19 +3249,88 @@ async function accountView(rev) {
   accountIds = new Set();
   accountStatusFilter = "all";
   accountRoleFilter = "all";
+  editingAccountId = null;
   csvPreviewRows = null;
   csvPreviewErrors = 0;
+  const isAdm = me.role === "admin";
   const body = `
   <div class="admin-grid">
     <section class="card stack">
-      <h2>批量导入账号</h2>
-      <p class="muted">UTF-8 CSV，每批最多 100 人。选择文件后自动在前端预检并标出错误行。${me.role === "admin" ? "教师年级留空表示全校权限。" : "仅可导入范围内学生。"}</p>
-      ${btn("template", `${icon("download")}下载 CSV 模板`, "soft")}
-      <form id="import" class="stack">
-        <label>选择 CSV 文件<input name="file" type="file" accept=".csv,text/csv,text/plain" required></label>
-        <div id="csv-preview"></div>
-        <button type="submit" class="primary">导入账号</button>
+      <div class="tabs">
+        ${btn("acc-tab:create", "单个创建 / 编辑", accTab === "create" ? "active" : "")}
+        ${btn("acc-tab:import", "CSV 批量导入", accTab === "import" ? "active" : "")}
+      </div>
+
+      <form id="acc-form" class="stack" ${accTab === "create" ? "" : "hidden"}>
+        <div class="flex" style="justify-content:space-between;">
+          <h2 id="acc-form-title">新增 / 编辑单个账号</h2>
+          <button type="button" id="acc-cancel-edit" class="link" data-action="cancel-acc-edit" hidden>取消编辑</button>
+        </div>
+        <div class="acc-form-grid">
+          <label>姓名<input name="name" required maxlength="40" placeholder="真实姓名"></label>
+          <label>账号<input name="username" required maxlength="40" placeholder="如 4231401"></label>
+          <label>密码<input name="password" maxlength="128" placeholder="留空则自动生成临时密码"></label>
+          <label>账号性质
+            <select name="role" ${isAdm ? "" : "disabled"}>
+              <option value="student">学生</option>
+              ${isAdm ? '<option value="teacher">教师</option>' : ""}
+            </select>
+          </label>
+          <label>年级<input name="grade" maxlength="40" placeholder="如 高一"></label>
+          <label>班级<input name="room" maxlength="40" placeholder="如 1班"></label>
+        </div>
+        <label>所属部门
+          <select name="department">
+            ${DEPARTMENTS.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("")}
+          </select>
+        </label>
+        <div id="acc-titles-box"><small class="muted">选择“新疆籍学生联合会”或“民族教育管理办公室”后可多选对应职务。</small></div>
+        <div class="stack" style="gap:8px;padding-top:6px;border-top:1px solid var(--border-color);">
+          <span class="setting-label">账号权限配置（7 项细分权限）</span>
+          <div class="perm-list">
+            <div class="perm-row">
+              <label class="perm-check"><input type="checkbox" name="p_publish"><span>1. 发布资讯 / 通知 / 填报</span></label>
+            </div>
+            <div class="perm-row">
+              <span style="font-weight:600;">2. 发布范围</span>
+              <div class="perm-scope-radios">
+                <label><input type="radio" name="p_scope" value="all"><span>全部</span></label>
+                <label><input type="radio" name="p_scope" value="grade"><span>仅年级</span></label>
+                <label><input type="radio" name="p_scope" value="class" checked><span>仅班级</span></label>
+              </div>
+            </div>
+            <div class="perm-row">
+              <label class="perm-check"><input type="checkbox" name="p_notify_ind"><span>3. 是否可向个人发布通知</span></label>
+            </div>
+            <div class="perm-row">
+              <label class="perm-check"><input type="checkbox" name="p_reply"><span>4. 是否可回复他人反馈</span></label>
+            </div>
+            <div class="perm-row">
+              <label class="perm-check"><input type="checkbox" name="p_manage" ${isAdm ? "" : "disabled"}><span>5. 是否可管理账号</span></label>
+            </div>
+            <div class="perm-row">
+              <label class="perm-check"><input type="checkbox" name="p_summary"><span>6. 是否可查看填报总结信息</span></label>
+            </div>
+            <div class="perm-row">
+              <label class="perm-check"><input type="checkbox" name="p_moderate" ${isAdm ? "" : "disabled"}><span>7. 是否可对全部信息进行管理审核</span></label>
+            </div>
+          </div>
+        </div>
+        <div class="flex">
+          <button type="submit" class="primary">保存账号</button>
+        </div>
       </form>
+
+      <div id="acc-import-pane" class="stack" ${accTab === "import" ? "" : "hidden"}>
+        <h2>批量导入账号</h2>
+        <p class="muted">UTF-8 CSV，每批最多 100 人。选择文件后自动在前端预检并标出错误行。${isAdm ? "教师年级留空表示全校权限。" : "仅可导入范围内学生。"}</p>
+        ${btn("template", `${icon("download")}下载 CSV 模板`, "soft")}
+        <form id="import" class="stack">
+          <label>选择 CSV 文件<input name="file" type="file" accept=".csv,text/csv,text/plain" required></label>
+          <div id="csv-preview"></div>
+          <button type="submit" class="primary">导入账号</button>
+        </form>
+      </div>
     </section>
 
     <section class="card stack">
@@ -3118,6 +3393,116 @@ async function accountView(rev) {
   $("#pages").innerHTML =
     `<small class="muted">共 ${initialAcc.total} 人</small><div class="space"></div>` +
     (50 < initialAcc.total ? btn("page:50", "下一页", "link") : "");
+}
+
+/* ---------------- ⑨ 信息管理（全站内容审核与删除） ---------------- */
+function renderModerationList(data, offset) {
+  const list = $("#mod-list");
+  if (list) {
+    list.innerHTML =
+      data.items
+        .map((item) => {
+          const isPost = item.item_type === "post";
+          const stCls =
+            item.review_status === "rejected"
+              ? "rejected"
+              : item.review_status === "approved"
+                ? "done"
+                : "unread";
+          const stText =
+            item.review_status === "rejected"
+              ? "已驳回"
+              : item.review_status === "approved"
+                ? "已通过"
+                : "待审核";
+          const openRoute = isPost
+            ? `detail/${item.id}/moderation`
+            : `message/${item.id}/moderation`;
+          return `<div class="mod-row">
+            <div class="mod-info">
+              <div class="flex">
+                <span class="badge ${esc(item.kind)}">${label[item.kind] || esc(item.kind)}</span>
+                <span class="state ${stCls}">${stText}</span>
+                <small class="muted">${esc(item.author_name)} (${esc(item.author_username)}) · ${date(item.created)} · ${esc(item.audience || "")}</small>
+              </div>
+              <b>${esc(item.title)}</b>
+              ${item.snippet ? `<p class="mod-snippet">${esc(item.snippet)}</p>` : ""}
+            </div>
+            <div class="mod-actions">
+              ${btn("go:" + openRoute, "查看", "soft")}
+              ${
+                isPost
+                  ? item.review_status === "rejected"
+                    ? btn("mod-review:" + item.id + ":approved", "通过", "soft")
+                    : btn("mod-review:" + item.id + ":rejected", "驳回", "soft")
+                  : ""
+              }
+              ${btn((isPost ? "mod-del-post:" : "mod-del-msg:") + item.id, "删除", "danger-btn")}
+            </div>
+          </div>`;
+        })
+        .join("") || empty("暂无符合条件的内容", "尝试切换类型或清空搜索词");
+  }
+  const pager = $("#mod-pages");
+  if (pager) {
+    pager.innerHTML =
+      (offset ? btn("mod-page:" + Math.max(0, offset - 50), "上一页", "soft") : "") +
+      `<small class="muted">共 ${data.total} 条内容</small><div class="space"></div>` +
+      (offset + 50 < data.total ? btn("mod-page:" + (offset + 50), "下一页", "soft") : "");
+  }
+}
+
+async function loadModerationItems(offset = 0) {
+  const q = ($("#mod-search") && $("#mod-search").value) || "";
+  const data = await api(
+    `moderation/items?kind=${encodeURIComponent(modKind)}&status=${encodeURIComponent(modStatus)}&q=${encodeURIComponent(q)}&offset=${offset}`,
+  );
+  modOffset = offset;
+  renderModerationList(data, offset);
+}
+
+async function moderationView(rev) {
+  const data = await api(
+    `moderation/items?kind=${encodeURIComponent(modKind)}&status=${encodeURIComponent(modStatus)}&q=&offset=0`,
+  );
+  if (rev !== undefined && rev !== revision) return;
+  const body = `
+  <div class="hero-row">
+    <div>
+      <h1>信息管理</h1>
+      <p>全站内容审核与统筹删除（含其他人发布的通知、资讯、填报与反馈）</p>
+    </div>
+  </div>
+  <section class="card stack">
+    <input id="mod-search" placeholder="搜索标题、发布人姓名或账号">
+    <div class="filter-bar">
+      <div class="filter-chips" role="tablist" aria-label="内容分类">
+        ${[
+          ["all", "全部"],
+          ["notice", "通知"],
+          ["news", "资讯"],
+          ["tools", "填报/问卷"],
+          ["feedback", "反馈"],
+        ]
+          .map(([k, t]) => btn("mod-kind:" + k, t, "chip-btn" + (modKind === k ? " active" : "")))
+          .join("")}
+      </div>
+      <div class="filter-chips" role="tablist" aria-label="审核状态">
+        ${[
+          ["all", "全部状态"],
+          ["approved", "已通过"],
+          ["rejected", "已驳回"],
+        ]
+          .map(([k, t]) => btn("mod-status:" + k, t, "chip-btn is-sub" + (modStatus === k ? " active" : "")))
+          .join("")}
+      </div>
+    </div>
+    <div class="card card-flush" id="mod-list"></div>
+    <div class="flex" id="mod-pages"></div>
+  </section>`;
+  shell("moderation", body, { title: "信息管理", back: "home" });
+  modOffset = 0;
+  renderModerationList(data, 0);
 }
 
 function updateSelected() {
@@ -3218,14 +3603,16 @@ async function render() {
       location.origin,
     );
   }
+  if (page === "about") return aboutView();
   if (page === "settings") return settingsView();
   if (!me) return loginView();
   if (me.must_change || page === "password") return passwordView();
   if (page === "profile") return profile();
   if (page === "accounts" && canManage()) return accountView(rev);
+  if (page === "moderation" && canModerate()) return moderationView(rev);
   if (
     page === "create" &&
-    !student() &&
+    canPublish() &&
     ["notice", "feedback", "news", "form", "survey"].includes(k)
   ) {
     return composer(k, rev);
@@ -3496,6 +3883,83 @@ async function action(el) {
   }
   if (key === "page") return loadAccounts(+value);
   if (key === "batch") return batch(value);
+  if (key === "recall-post") {
+    if (!confirm("确认撤回并删除这条内容？撤回后已发收件箱记录将一并撤销。")) return;
+    await api("posts/" + value, null, "DELETE");
+    toast("已撤回内容");
+    return goBack("home");
+  }
+  if (key === "recall-msg") {
+    if (!confirm("确认撤回这条反馈？")) return;
+    await api("messages/" + value, null, "DELETE");
+    toast("已撤回反馈");
+    return goBack("feedback");
+  }
+  if (key === "recall-reply") {
+    if (!confirm("确认撤回这条反馈回复？")) return;
+    await api("messages/" + value + "/reply", null, "DELETE");
+    toast("已撤回回复");
+    return render();
+  }
+  if (key === "acc-tab") {
+    accTab = value;
+    $$('[data-action^="acc-tab:"]').forEach((b) =>
+      b.classList.toggle("active", b.dataset.action === "acc-tab:" + value),
+    );
+    if ($("#acc-form")) $("#acc-form").hidden = value !== "create";
+    if ($("#acc-import-pane")) $("#acc-import-pane").hidden = value !== "import";
+    return;
+  }
+  if (key === "edit-acc") {
+    const u = loadedAccountsCache.find((x) => x.id === Number(value));
+    if (!u) return;
+    accTab = "create";
+    $$('[data-action^="acc-tab:"]').forEach((b) =>
+      b.classList.toggle("active", b.dataset.action === "acc-tab:create"),
+    );
+    if ($("#acc-form")) $("#acc-form").hidden = false;
+    if ($("#acc-import-pane")) $("#acc-import-pane").hidden = true;
+    applyAccountFormValues(u);
+    $("#acc-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  if (key === "cancel-acc-edit") {
+    applyAccountFormValues(null);
+    return;
+  }
+  if (key === "mod-kind") {
+    modKind = value;
+    $$('[data-action^="mod-kind:"]').forEach((b) =>
+      b.classList.toggle("active", b.dataset.action === "mod-kind:" + value),
+    );
+    return loadModerationItems(0);
+  }
+  if (key === "mod-status") {
+    modStatus = value;
+    $$('[data-action^="mod-status:"]').forEach((b) =>
+      b.classList.toggle("active", b.dataset.action === "mod-status:" + value),
+    );
+    return loadModerationItems(0);
+  }
+  if (key === "mod-page") return loadModerationItems(Number(value));
+  if (key === "mod-review") {
+    const [pid, st] = value.split(":");
+    await api(`moderation/posts/${pid}/review`, { status: st });
+    toast(st === "approved" ? "已审核通过" : "已驳回隐藏");
+    return loadModerationItems(modOffset);
+  }
+  if (key === "mod-del-post") {
+    if (!confirm("确认从全站永久删除这条内容？")) return;
+    await api("posts/" + value, null, "DELETE");
+    toast("已删除内容");
+    return loadModerationItems(modOffset);
+  }
+  if (key === "mod-del-msg") {
+    if (!confirm("确认从全站永久删除这条反馈？")) return;
+    await api("messages/" + value, null, "DELETE");
+    toast("已删除反馈");
+    return loadModerationItems(modOffset);
+  }
   if (key === "clear") {
     accountIds.clear();
     $$(".acc").forEach((c) => (c.checked = false));
@@ -3623,6 +4087,61 @@ async function submit(form, opts = {}) {
       throw err;
     }
   }
+  if (form.id === "acc-form") {
+    const username = String(form.elements.username.value || "").trim();
+    const name = String(form.elements.name.value || "").trim();
+    const password = String(form.elements.password.value || "").trim();
+    const roleVal = form.elements.role.value || "student";
+    const grade = String(form.elements.grade.value || "").trim();
+    const room = String(form.elements.room.value || "").trim();
+    const department = form.elements.department.value || "";
+    const titles = $$(".acc-title-chk:checked").map((c) => c.value);
+    const scopeChecked = form.querySelector('input[name="p_scope"]:checked');
+    const permsPayload = {
+      publish: Boolean(form.elements.p_publish?.checked),
+      publish_scope: scopeChecked ? scopeChecked.value : "class",
+      notify_individual: Boolean(form.elements.p_notify_ind?.checked),
+      reply_feedback: Boolean(form.elements.p_reply?.checked),
+      manage_accounts: Boolean(form.elements.p_manage?.checked),
+      view_summary: Boolean(form.elements.p_summary?.checked),
+      moderate: Boolean(form.elements.p_moderate?.checked),
+    };
+    if (editingAccountId) {
+      await api("accounts/" + editingAccountId, {
+        name,
+        password,
+        role: roleVal,
+        grade,
+        room,
+        department,
+        titles,
+        perms: permsPayload,
+      }, "PATCH");
+      toast("已更新账号信息");
+      applyAccountFormValues(null);
+      await loadAccounts(accOffset);
+      return;
+    }
+    const res = await api("accounts", {
+      username,
+      name,
+      password,
+      role: roleVal,
+      grade,
+      room,
+      department,
+      titles,
+      perms: permsPayload,
+    });
+    if (res.credentials && res.credentials.length) {
+      showCredentials(res.credentials);
+      return;
+    }
+    toast("已创建账号 " + res.user.username);
+    applyAccountFormValues(null);
+    await loadAccounts(0);
+    return;
+  }
   if (form.id === "import") {
     if (!data.file || data.file.size === 0) throw Error("请选择非空的 CSV 文件");
     if (data.file.size > 100000) throw Error("文件过大，请分批导入");
@@ -3691,6 +4210,34 @@ root.addEventListener("change", async (e) => {
     if (el.closest("#publish") || el.closest("#write") || el.closest("#reply")) {
       scheduleDraftSave(el.closest("form"));
     }
+    if (el.name === "aud_mode" && el.closest("#publish")) {
+      if ($("#mode")) $("#mode").value = el.value;
+      await changeRange();
+    }
+    if (el.closest("#acc-form")) {
+      if (el.name === "department") {
+        renderAccountTitles(el.value, []);
+      } else if (el.name === "role" && !editingAccountId) {
+        const dp = defaultAccountPermsForRole(el.value);
+        const f = el.closest("#acc-form");
+        if (f.elements.p_publish) f.elements.p_publish.checked = dp.publish;
+        const sr = f.querySelector(`input[name="p_scope"][value="${dp.publish_scope}"]`);
+        if (sr) sr.checked = true;
+        if (f.elements.p_notify_ind) f.elements.p_notify_ind.checked = dp.notify_individual;
+        if (f.elements.p_reply) f.elements.p_reply.checked = dp.reply_feedback;
+        if (f.elements.p_manage) f.elements.p_manage.checked = dp.manage_accounts;
+        if (f.elements.p_summary) f.elements.p_summary.checked = dp.view_summary;
+        if (f.elements.p_moderate) f.elements.p_moderate.checked = dp.moderate;
+      } else if (el.classList.contains("acc-title-chk") && el.value === "无" && el.checked) {
+        $$(".acc-title-chk").forEach((c) => {
+          if (c !== el) c.checked = false;
+        });
+      } else if (el.classList.contains("acc-title-chk") && el.value !== "无" && el.checked) {
+        $$(".acc-title-chk").forEach((c) => {
+          if (c.value === "无") c.checked = false;
+        });
+      }
+    }
     if (el.id === "mode") await changeRange();
     if (el.id === "grade") rooms();
     if (el.id === "grade" || el.id === "room") await previewCount();
@@ -3746,13 +4293,13 @@ function scheduleDraftSave(form) {
 
 let timer;
 root.addEventListener("input", (e) => {
-  if (["search", "find"].includes(e.target.id)) {
+  if (["search", "find", "mod-search"].includes(e.target.id)) {
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (e.target.isConnected) {
-        (e.target.id === "search" ? findStudents() : loadAccounts(0)).catch(
-          (err) => toast(err.message),
-        );
+        if (e.target.id === "search") findStudents().catch((err) => toast(err.message));
+        else if (e.target.id === "find") loadAccounts(0).catch((err) => toast(err.message));
+        else loadModerationItems(0).catch((err) => toast(err.message));
       }
     }, 250);
   }

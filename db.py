@@ -16,7 +16,9 @@ CREATE TABLE IF NOT EXISTS users(
  name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','teacher','student')),
  grade TEXT NOT NULL DEFAULT '', room TEXT NOT NULL DEFAULT '',
  manager INTEGER NOT NULL DEFAULT 0, password TEXT NOT NULL,
- active INTEGER NOT NULL DEFAULT 1, must_change INTEGER NOT NULL DEFAULT 0
+ active INTEGER NOT NULL DEFAULT 1, must_change INTEGER NOT NULL DEFAULT 0,
+ department TEXT NOT NULL DEFAULT '', titles TEXT NOT NULL DEFAULT '[]',
+ perms TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS roster ON users(role,active,grade,room);
 CREATE TABLE IF NOT EXISTS sessions(
@@ -30,7 +32,7 @@ CREATE TABLE IF NOT EXISTS posts(
  kind TEXT NOT NULL, title TEXT NOT NULL, subtitle TEXT NOT NULL, body TEXT NOT NULL,
  questions TEXT NOT NULL, audience TEXT NOT NULL, created INTEGER NOT NULL, deadline INTEGER,
  total INTEGER NOT NULL, reads INTEGER NOT NULL DEFAULT 0, submitted INTEGER NOT NULL DEFAULT 0,
- updated INTEGER
+ updated INTEGER, review_status TEXT NOT NULL DEFAULT 'approved'
 );
 CREATE INDEX IF NOT EXISTS publications ON posts(author,id DESC);
 CREATE INDEX IF NOT EXISTS categories ON posts(kind,id DESC);
@@ -85,6 +87,15 @@ def init(root):
         cols = {r[1] for r in db.execute("PRAGMA table_info(posts)")}
         if "updated" not in cols:
             db.execute("ALTER TABLE posts ADD COLUMN updated INTEGER")
+        if "review_status" not in cols:
+            db.execute("ALTER TABLE posts ADD COLUMN review_status TEXT NOT NULL DEFAULT 'approved'")
+        ucols = {r[1] for r in db.execute("PRAGMA table_info(users)")}
+        if "department" not in ucols:
+            db.execute("ALTER TABLE users ADD COLUMN department TEXT NOT NULL DEFAULT ''")
+        if "titles" not in ucols:
+            db.execute("ALTER TABLE users ADD COLUMN titles TEXT NOT NULL DEFAULT '[]'")
+        if "perms" not in ucols:
+            db.execute("ALTER TABLE users ADD COLUMN perms TEXT NOT NULL DEFAULT '{}'")
     finally:
         db.close()
 
