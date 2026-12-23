@@ -717,10 +717,11 @@ def batch(payload: Batch, db: DB, me: Manager):
         with HASH_WORKERS:
             for uid in ids:
                 pwd = "H" + secrets.token_urlsafe(12)
-                name = db.execute(
+                row = db.execute(
                     "SELECT username FROM users WHERE id=?", (uid,)
-                ).fetchone()[0]
-                credentials.append({"username": name, "password": pwd})
+                ).fetchone()
+                check(row, "不可操作此账号")
+                credentials.append({"username": row[0], "password": pwd})
             hashes = [password_hash(item["password"]) for item in credentials]
     with write(db):
         verify()

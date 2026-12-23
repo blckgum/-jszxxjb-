@@ -1552,24 +1552,109 @@ function passwordView() {
 /* ---------------- ③-b 设置与关于 ---------------- */
 function aboutView() {
   root.innerHTML = `
-  <link rel="stylesheet" href="/static/about.css">
   <main class="hly-about">
-    <header><button type="button" data-action="close-about" aria-label="返回设置">${icon("back")}关于</button></header>
-    <article>
-      <img width="48" height="48" src="/static/about-logo.svg" alt="红柳云">
-      <h1>学生智慧管理系统</h1>
-      <p lang="en">Smart Student Management System</p>
-      <p class="about-intro">本系统致力于通过数字化、信息化与智能化技术，构建高效、便捷、安全的学生综合管理平台。系统集学生信息管理、考勤记录、通知发布、活动管理及数据统计等功能于一体，优化日常管理流程，提升校园管理效率，推动学生管理工作的数字化转型。</p>
-      <p><b>策划</b>　28届王睿、罗玉英老师</p>
-      <p><b>作者</b>　28届武治宇、28届彭梓轩</p>
-      <small>由金山中学民族教育管理办公室监制</small>
-      <footer>
-        <h2>技术支持</h2>
-        <div><img src="/static/vendor/openai.svg" alt="ChatGPT"><b>OpenAI</b></div>
-        <div><img src="/static/vendor/gemini-color.svg" alt="Gemini"><b>Google</b></div>
-      </footer>
-    </article>
+    <div class="about-wrap">
+      <header class="about-bar">
+        ${btn("close-about", `${icon("back")}<span>返回设置</span>`, "back-btn", 'aria-label="返回设置"')}
+        <b>关于</b>
+        <span class="space"></span>
+        ${btn("mode", modeIcon(), "mode-btn")}
+      </header>
+
+      <section class="about-hero">
+        <div class="hero-campus-bg" aria-hidden="true"></div>
+        <div class="about-hero-inner">
+          <div class="about-hero-head">
+            <span class="about-logo-badge">
+              <img width="44" height="44" src="/static/about-logo.svg" alt="红柳云">
+            </span>
+            <div class="about-hero-titles">
+              <div class="about-kicker">上海市金山中学 · 红柳云</div>
+              <h1>学生智慧管理系统</h1>
+              <p lang="en">Smart Student Management System</p>
+            </div>
+          </div>
+          <p class="about-intro">本系统致力于通过数字化、信息化与智能化技术，构建高效、便捷、安全的学生综合管理平台。系统集学生信息管理、考勤记录、通知发布、活动管理及数据统计等功能于一体，优化日常管理流程，提升校园管理效率，推动学生管理工作的数字化转型。</p>
+          <div class="about-tags">
+            <span class="about-tag">华为擎云 C5e 适配</span>
+            <span class="about-tag">横竖屏自适应</span>
+            <span class="about-tag">弱网草稿暂存</span>
+            <span class="about-tag">校园内网部署</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="about-bento">
+        <section class="about-card">
+          <div class="settings-head">
+            ${icon("sparkles")}
+            <div>
+              <h2>策划与创作者</h2>
+              <small class="muted">感谢每位师生的共建与支持</small>
+            </div>
+          </div>
+          <div class="about-people">
+            <div class="about-person">
+              <span class="about-person-av" aria-hidden="true">策</span>
+              <div class="about-person-meta">
+                <small>策划</small>
+                <b>28届王睿、罗玉英老师</b>
+              </div>
+            </div>
+            <div class="about-person">
+              <span class="about-person-av is-author" aria-hidden="true">作</span>
+              <div class="about-person-meta">
+                <small>作者</small>
+                <b>28届武治宇、28届彭梓轩</b>
+              </div>
+            </div>
+            <div class="about-person is-org">
+              <span class="about-person-av is-org" aria-hidden="true">监</span>
+              <div class="about-person-meta">
+                <small>监制</small>
+                <b>金山中学民族教育管理办公室</b>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="about-card">
+          <div class="settings-head">
+            ${icon("shield")}
+            <div>
+              <h2>技术支持</h2>
+              <small class="muted">人工智能模型与工程协作</small>
+            </div>
+          </div>
+          <div class="about-vendors">
+            <div class="about-vendor-card">
+              <span class="about-vendor-icon is-mono">
+                <img src="/static/vendor/openai.svg" alt="ChatGPT">
+              </span>
+              <div class="about-vendor-meta">
+                <b>OpenAI</b>
+                <small>ChatGPT</small>
+              </div>
+            </div>
+            <div class="about-vendor-card">
+              <span class="about-vendor-icon">
+                <img src="/static/vendor/gemini-color.svg" alt="Gemini">
+              </span>
+              <div class="about-vendor-meta">
+                <b>Google</b>
+                <small>Gemini</small>
+              </div>
+            </div>
+          </div>
+          <div class="about-card-foot">
+            <img class="brand-emblem" src="/static/emblem.png" alt="上海市金山中学校徽">
+            <span>由金山中学民族教育管理办公室监制</span>
+          </div>
+        </section>
+      </div>
+    </div>
   </main>`;
+  updateModeButtons();
   window.scrollTo(0, 0);
 }
 
@@ -3524,12 +3609,14 @@ async function render() {
   const about = route === "settings/about" || route === "about";
   if (about && !history.state?.about) {
     // Keep a settings entry below the child window, including for old bookmarks.
-    if (currentRoute !== "settings") {
-      history.replaceState(null, "", "#settings");
-      history.pushState({ about: true }, "", "#settings/about");
-    } else {
-      history.replaceState({ about: true }, "", "#settings/about");
-    }
+    try {
+      if (currentRoute !== "settings") {
+        history.replaceState(null, "", "#settings");
+        history.pushState({ about: true }, "", "#settings/about");
+      } else {
+        history.replaceState({ about: true }, "", "#settings/about");
+      }
+    } catch (e) {}
   }
   const rawRoute = about ? "settings" : route;
   if (currentRoute && currentRoute !== rawRoute) {
@@ -3668,7 +3755,7 @@ async function action(el) {
   }
   if (key === "zoom") return openLightbox(value, el);
   if (key === "go") return go(value);
-  if (key === "close-about") return history.back();
+  if (key === "close-about") return go("settings");
   if (key === "back") return goBack(value);
   if (key === "demo" && demo) {
     return login({ username: value, password: "DemoOnly2026" });

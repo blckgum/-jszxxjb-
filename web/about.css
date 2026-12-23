@@ -1,90 +1,312 @@
-/* Scoped to the Settings > About child window. */
+/* Scoped to the Settings > About view. Matches the global Hongliuyun design system. */
 .hly-about {
-  --page: #f5f5f8;
-  --panel: #fff;
-  --line: #dedee6;
-  --muted: #68697a;
-  --ink: #242534;
-  font-size: clamp(16px, 2vh, 20px);
+  position: relative;
+  isolation: isolate;
   min-height: 100vh;
-  padding-bottom: 2em;
-  background: var(--page);
-  color: var(--ink);
-  text-align: center;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
-[data-mode="dark"] .hly-about {
-  --page: #13151f;
-  --panel: #202332;
-  --line: #35394b;
-  --muted: #b0b3c6;
-  --ink: #f1f2fc;
+.hly-about::before {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  aspect-ratio: 1344 / 367;
+  width: 100%;
+  height: auto;
+  background: var(--mountain-img) center bottom / 100% 100% no-repeat;
+  opacity: var(--mountain-opacity-page);
+  pointer-events: none;
+  z-index: 0;
 }
-.hly-about header {
-  max-width: 44em;
-  margin: auto;
-  background: var(--panel);
+[data-mountains="off"] .hly-about::before {
+  display: none;
 }
-.hly-about header button {
-  display: flex;
-  align-items: center;
-  gap: .5em;
-  padding: 0 1em;
-  height: 3.45em;
-  color: inherit;
-  font-size: 1.1em;
-  font-weight: 700;
-}
-.hly-about article {
-  width: calc(100% - 2.5em);
-  max-width: 41.5em;
-  margin: 1.25em auto 0;
-  border-radius: 1em;
-  padding: 2.25em 2em;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  line-height: 2.1;
-}
-.hly-about article > img {
-  display: block;
-  width: 3em;
-  height: 3em;
+
+.about-wrap {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 880px;
   margin: 0 auto;
-}
-.hly-about h1 {
-  font-size: 1.7em;
-  line-height: 1.5;
-  margin: .5em auto .1em;
-}
-.hly-about [lang="en"] {
-  color: var(--muted);
-  font: .875em/1.5 Arial, sans-serif;
-}
-.hly-about .about-intro {
-  margin: 1.18em 0;
-  border-block: 1px solid var(--line);
-  padding: 1.12em 0;
-  font-size: 1.125em;
-  line-height: 1.86;
-}
-.hly-about small {
-  display: block;
-  color: var(--muted);
-  margin-top: .65em;
-  font-size: .75em;
-}
-.hly-about footer {
-  border-top: 1px solid var(--line);
-  margin-top: 1em;
-  padding-top: 1em;
-}
-.hly-about h2 { font-size: .9em; line-height: 1.5; }
-.hly-about footer div {
   display: flex;
-  width: 6.75em;
-  align-items: center;
-  gap: .75em;
-  margin: .8em auto 0;
-  font: 1em/1.5 Arial, sans-serif;
+  flex-direction: column;
+  gap: 16px;
 }
-.hly-about footer img { width: 1.625em; height: 1.625em; }
-[data-mode="dark"] .hly-about footer div:first-of-type img { filter: invert(1); }
+
+.about-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.about-bar b {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* 顶部品牌 Hero 卡 */
+.about-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 26px 28px;
+}
+.about-hero-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.about-hero-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.about-logo-badge {
+  width: 66px;
+  height: 66px;
+  border-radius: 18px;
+  background: var(--primary-container);
+  border: 1px solid var(--primary-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.about-logo-badge img {
+  width: 42px;
+  height: 42px;
+  display: block;
+}
+.about-hero-titles {
+  min-width: 0;
+}
+.about-kicker {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--primary);
+  letter-spacing: 0.4px;
+  margin-bottom: 2px;
+}
+.about-hero-titles h1 {
+  font-size: clamp(22px, 3vw, 28px);
+  line-height: 1.25;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin: 0;
+}
+.about-hero-titles [lang="en"] {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0.2px;
+}
+
+.about-intro {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.82;
+  color: var(--text-secondary);
+  max-width: 62ch;
+}
+
+.about-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+.about-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* 下方双栏 Bento 卡片 */
+.about-bento {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 16px;
+  align-items: stretch;
+}
+.about-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 团队成员列表 */
+.about-people {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.about-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-color);
+}
+.about-person.is-org {
+  background: var(--primary-container);
+  border-color: var(--primary-border);
+}
+.about-person-av {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.about-person-av.is-author {
+  background: var(--primary-container);
+  color: var(--primary-on-container);
+}
+.about-person-av.is-org {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.about-person-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.about-person-meta small {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.about-person-meta b {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* 技术支持卡片 */
+.about-vendors {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.about-vendor-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-color);
+}
+.about-vendor-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.about-vendor-icon img {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+[data-mode="dark"] .about-vendor-icon.is-mono {
+  background: #FFFFFF;
+  border-color: #FFFFFF;
+}
+.about-vendor-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.about-vendor-meta b {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.about-vendor-meta small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.about-card-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.about-card-foot img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .about-bento {
+    grid-template-columns: 1fr;
+  }
+  .about-hero {
+    padding: 20px 18px;
+  }
+}
+@media (max-width: 599px) {
+  .hly-about {
+    padding: max(14px, env(safe-area-inset-top)) 14px max(28px, env(safe-area-inset-bottom));
+  }
+  .hly-about::before {
+    aspect-ratio: auto;
+    height: clamp(140px, 26vw, 210px);
+    background-size: cover;
+  }
+  .about-hero-head {
+    gap: 12px;
+  }
+  .about-logo-badge {
+    width: 54px;
+    height: 54px;
+    border-radius: 15px;
+  }
+  .about-logo-badge img {
+    width: 34px;
+    height: 34px;
+  }
+}
