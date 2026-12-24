@@ -951,8 +951,8 @@ input[type="radio"] {
   right: 0;
   bottom: 0;
   height: 52%;
-  background: url("/static/campus.svg") right bottom / cover no-repeat;
-  opacity: 0.22;
+  background: url("/static/campus-clocktower.png") right bottom / cover no-repeat;
+  opacity: 0.34;
   pointer-events: none;
   -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent);
   mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent);
@@ -2912,8 +2912,8 @@ dialog.hly-dialog::backdrop {
   right: 0;
   bottom: 0;
   width: min(58%, 460px);
-  background: url("/static/campus.svg") right center / cover no-repeat;
-  opacity: 0.34;
+  background: url("/static/campus-clocktower.png") right center / contain no-repeat;
+  opacity: 0.42;
   pointer-events: none;
   -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.95) 20%, transparent 100%);
   mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.95) 20%, transparent 100%);
