@@ -10,7 +10,7 @@ const THEME_KEY = "hly_theme";
 const MOUNTAINS_KEY = "hly_mountains";
 const MOOD_KEY = "hly_mood";
 const THEME_PRESETS = [
-  { id: "burgundy", name: "金山绛红", light: "#8B2638", dark: "#D4586E", desc: "天山远山 · 原貌" },
+  { id: "burgundy", name: "金山绛红", light: "#8B2638", dark: "#D4586E", desc: "天山远山" },
   { id: "tianshan", name: "赛里木蓝", light: "#245A8E", dark: "#6EA8E5", desc: "湖面远山" },
   { id: "ink", name: "薰衣草紫", light: "#614A91", dark: "#B09EE0", desc: "伊犁花海" },
   { id: "amber", name: "秋日胡杨", light: "#A66318", dark: "#E5B060", desc: "塔里木金秋" },
