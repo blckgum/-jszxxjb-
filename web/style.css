@@ -183,8 +183,8 @@
   --primary-ring: rgba(110, 168, 229, 0.25);
   --on-primary: #091B2E;
   --mountain-img: url("/static/theme-sayram-dark.png");
-  --mountain-opacity-login: 0.72;
-  --mountain-opacity-page: 0.45;
+  --mountain-opacity-login: 0.86;
+  --mountain-opacity-page: 0.64;
 }
 [data-mode="dark"][data-theme="pine"] {
   --bg-canvas: #0E1512;
@@ -203,8 +203,8 @@
   --primary-ring: rgba(103, 197, 154, 0.25);
   --on-primary: #092116;
   --mountain-img: url("/static/theme-grassland-dark.png");
-  --mountain-opacity-login: 0.74;
-  --mountain-opacity-page: 0.46;
+  --mountain-opacity-login: 0.86;
+  --mountain-opacity-page: 0.66;
 }
 [data-mode="dark"][data-theme="amber"] {
   --bg-canvas: #16120D;
@@ -223,8 +223,8 @@
   --primary-ring: rgba(229, 176, 96, 0.25);
   --on-primary: #241504;
   --mountain-img: url("/static/theme-poplar-dark.png");
-  --mountain-opacity-login: 0.72;
-  --mountain-opacity-page: 0.44;
+  --mountain-opacity-login: 0.84;
+  --mountain-opacity-page: 0.62;
 }
 [data-mode="dark"][data-theme="ink"] {
   --bg-canvas: #121019;
@@ -243,8 +243,8 @@
   --primary-ring: rgba(176, 158, 224, 0.25);
   --on-primary: #18102C;
   --mountain-img: url("/static/theme-lavender-dark.png");
-  --mountain-opacity-login: 0.72;
-  --mountain-opacity-page: 0.44;
+  --mountain-opacity-login: 0.86;
+  --mountain-opacity-page: 0.64;
 }
 
 /* 主题切换 View Transitions 圆形扩散（由 JS 驱动，禁默认交叉淡入淡出） */
@@ -958,7 +958,8 @@ input[type="radio"] {
   mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent);
 }
 [data-mode="dark"] .login-campus-bg {
-  opacity: 0.1;
+  background-image: url("/static/campus-clocktower-dark.png");
+  opacity: 0.56;
 }
 
 .login-logo {
@@ -2920,7 +2921,8 @@ dialog.hly-dialog::backdrop {
   mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.95) 28%, transparent 100%);
 }
 [data-mode="dark"] .hero-campus-bg {
-  opacity: 0.12;
+  background-image: url("/static/campus-clocktower-dark.png");
+  opacity: 0.68;
 }
 .hero-copy,
 .hero-cta {
