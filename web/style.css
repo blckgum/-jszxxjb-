@@ -820,8 +820,10 @@ input[type="radio"] {
   left: 0;
   right: 0;
   bottom: 0;
-  height: clamp(220px, 31vw, 390px);
-  background: var(--mountain-img) center bottom / cover no-repeat;
+  aspect-ratio: 1344 / 367;
+  width: 100%;
+  height: auto;
+  background: var(--mountain-img) center bottom / 100% 100% no-repeat;
   opacity: var(--mountain-opacity-login);
   pointer-events: none;
   z-index: 0;
@@ -898,18 +900,12 @@ input[type="radio"] {
 }
 
 .login-subtitle {
+  flex-grow: 1;
   font-size: 15px;
   color: var(--text-secondary);
   margin-top: 8px;
 }
 
-.login-desc {
-  font-size: 13px;
-  color: var(--text-muted);
-  line-height: 1.65;
-  margin-top: 16px;
-  flex: 1;
-}
 
 .login-mode-row {
   margin-top: 24px;
@@ -1218,8 +1214,10 @@ input[type="radio"] {
   left: var(--sidebar-width);
   right: 0;
   bottom: 0;
-  height: clamp(190px, 28vw, 320px);
-  background: var(--mountain-img) center bottom / cover no-repeat;
+  aspect-ratio: 1344 / 367;
+  width: auto;
+  height: auto;
+  background: var(--mountain-img) center bottom / 100% 100% no-repeat;
   opacity: var(--mountain-opacity-page);
   pointer-events: none;
   z-index: 0;
@@ -2183,9 +2181,6 @@ details summary::-webkit-details-marker {
     height: 52px;
     margin-bottom: 12px;
   }
-  .login-desc {
-    margin-top: 10px;
-  }
   .quick-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2262,7 +2257,9 @@ details summary::-webkit-details-marker {
     padding: max(16px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom));
   }
   .login-shell::before {
+    aspect-ratio: auto;
     height: clamp(160px, 28vh, 250px);
+    background-size: cover;
     opacity: 0.74;
   }
   .login-card {
@@ -2281,9 +2278,6 @@ details summary::-webkit-details-marker {
   }
   .login-brand-side h1 {
     font-size: 26px;
-  }
-  .login-desc {
-    margin-top: 10px;
   }
   .login-mode-row {
     margin-top: 14px;
@@ -2336,7 +2330,9 @@ details summary::-webkit-details-marker {
   .sheet::before {
     left: 0;
     bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    aspect-ratio: auto;
     height: clamp(130px, 26vw, 200px);
+    background-size: cover;
     opacity: 0.34;
   }
   .hero-row h1 {

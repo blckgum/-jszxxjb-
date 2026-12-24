@@ -1326,8 +1326,7 @@ function loginView() {
           <img class="login-logo brand-emblem" src="/static/emblem.png" alt="上海市金山中学校徽" />
           <p class="login-eyebrow">上海市金山中学</p>
           <h1>红柳云</h1>
-          <p class="login-subtitle">新疆籍学生智慧管理系统</p>
-          <p class="login-desc">通知公告、校园资讯、问题反馈、问卷填报与文件分发一体化平台，适配华为擎云 C5e 平板与手机浏览器。</p>
+          <p class="login-subtitle">新疆学生智慧管理系统</p>
           ${moodEnabled ? `<p class="login-mood"><span class="term-chip${mood.isTerm ? " is-term" : ""}">${esc(mood.chip)}</span><span>${esc(mood.line)}</span></p>` : ""}
           <div class="login-mode-row">
             ${modeSegmented(true)}
