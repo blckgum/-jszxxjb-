@@ -144,153 +144,76 @@
   color: var(--text-secondary);
 }
 
-/* 下方双栏 Bento 卡片 */
-.about-bento {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  gap: 16px;
-  align-items: stretch;
-}
-.about-card {
+/* 下方电影谢幕字幕式致谢区（还原同学原版风格） */
+.about-credits {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: 14px;
-  padding: 20px 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  padding: 28px 24px 26px;
+  text-align: center;
+  line-height: 2.15;
 }
-
-/* 团队成员列表 */
-.about-people {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.about-person {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 13px;
-  border-radius: 12px;
-  background: var(--bg-surface-subtle);
-  border: 1px solid var(--border-color);
-}
-.about-person.is-org {
-  background: var(--primary-container);
-  border-color: var(--primary-border);
-}
-.about-person-av {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13.5px;
-  font-weight: 700;
-  flex-shrink: 0;
-  background: var(--bg-hover);
+.about-credits p {
+  margin: 0;
+  font-size: 16px;
   color: var(--text-primary);
 }
-.about-person-av.is-author {
-  background: var(--primary-container);
-  color: var(--primary-on-container);
+.about-credits p b {
+  font-weight: 700;
+  color: var(--text-primary);
 }
-.about-person-av.is-org {
-  background: var(--primary);
-  color: var(--on-primary);
-}
-.about-person-meta {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.about-person-meta small {
-  font-size: 11.5px;
-  font-weight: 600;
+.about-credits small {
+  display: block;
+  margin-top: 10px;
+  font-size: 13px;
   color: var(--text-muted);
 }
-.about-person-meta b {
+.about-credits footer {
+  border-top: 1px solid var(--border-color);
+  margin-top: 18px;
+  padding-top: 16px;
+}
+.about-credits footer h2 {
+  margin: 0;
   font-size: 14px;
   font-weight: 700;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.credit-vendor {
+  display: flex;
+  width: 120px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  margin: 12px auto 0;
+  font: 15.5px/1.5 Arial, sans-serif;
   color: var(--text-primary);
 }
-
-/* 技术支持卡片 */
-.about-vendors {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.about-vendor-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--bg-surface-subtle);
-  border: 1px solid var(--border-color);
-}
-.about-vendor-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-color);
+.credit-vendor-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
-.about-vendor-icon img {
+.credit-vendor-ico img {
   width: 24px;
   height: 24px;
   display: block;
 }
-[data-mode="dark"] .about-vendor-icon.is-mono {
+[data-mode="dark"] .credit-vendor-ico.is-mono {
   background: #FFFFFF;
-  border-color: #FFFFFF;
-}
-.about-vendor-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.about-vendor-meta b {
-  font-size: 14.5px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-.about-vendor-meta small {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.about-card-foot {
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-color);
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 12.5px;
-  color: var(--text-muted);
-}
-.about-card-foot img {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  flex-shrink: 0;
 }
 
 @media (max-width: 720px) {
-  .about-bento {
-    grid-template-columns: 1fr;
-  }
   .about-hero {
     padding: 20px 18px;
+  }
+  .about-credits {
+    padding: 22px 18px;
   }
 }
 @media (max-width: 599px) {

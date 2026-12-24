@@ -1802,74 +1802,16 @@ function aboutView() {
         </div>
       </section>
 
-      <div class="about-bento">
-        <section class="about-card">
-          <div class="settings-head">
-            ${icon("sparkles")}
-            <div>
-              <h2>策划与创作者</h2>
-              <small class="muted">感谢每位师生的共建与支持</small>
-            </div>
-          </div>
-          <div class="about-people">
-            <div class="about-person">
-              <span class="about-person-av" aria-hidden="true">策</span>
-              <div class="about-person-meta">
-                <small>策划</small>
-                <b>28届王睿、罗玉英老师</b>
-              </div>
-            </div>
-            <div class="about-person">
-              <span class="about-person-av is-author" aria-hidden="true">作</span>
-              <div class="about-person-meta">
-                <small>作者</small>
-                <b>28届武治宇、28届彭梓轩</b>
-              </div>
-            </div>
-            <div class="about-person is-org">
-              <span class="about-person-av is-org" aria-hidden="true">监</span>
-              <div class="about-person-meta">
-                <small>监制</small>
-                <b>金山中学民族教育管理办公室</b>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section class="about-card">
-          <div class="settings-head">
-            ${icon("shield")}
-            <div>
-              <h2>技术支持</h2>
-              <small class="muted">人工智能模型与工程协作</small>
-            </div>
-          </div>
-          <div class="about-vendors">
-            <div class="about-vendor-card">
-              <span class="about-vendor-icon is-mono">
-                <img src="/static/vendor/openai.svg" alt="ChatGPT">
-              </span>
-              <div class="about-vendor-meta">
-                <b>OpenAI</b>
-                <small>ChatGPT</small>
-              </div>
-            </div>
-            <div class="about-vendor-card">
-              <span class="about-vendor-icon">
-                <img src="/static/vendor/gemini-color.svg" alt="Gemini">
-              </span>
-              <div class="about-vendor-meta">
-                <b>Google</b>
-                <small>Gemini</small>
-              </div>
-            </div>
-          </div>
-          <div class="about-card-foot">
-            <img class="brand-emblem" src="/static/emblem.png" alt="上海市金山中学校徽">
-            <span>由金山中学民族教育管理办公室监制</span>
-          </div>
-        </section>
-      </div>
+      <section class="about-credits">
+        <p><b>策划</b>　28届王睿、罗玉英老师</p>
+        <p><b>作者</b>　28届武治宇、28届彭梓轩</p>
+        <small>由金山中学民族教育管理办公室监制</small>
+        <footer>
+          <h2>技术支持</h2>
+          <div class="credit-vendor"><span class="credit-vendor-ico is-mono"><img src="/static/vendor/openai.svg" alt="ChatGPT"></span><b>OpenAI</b></div>
+          <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/gemini-color.svg" alt="Gemini"></span><b>Google</b></div>
+        </footer>
+      </section>
     </div>
   </main>`;
   updateModeButtons();
