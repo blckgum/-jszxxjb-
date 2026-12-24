@@ -1718,9 +1718,10 @@ function hero() {
   if (!weatherState && window.HLY_WEATHER) {
     weatherState = window.HLY_WEATHER.getCached();
   }
-  const sub = student()
-    ? `上海市金山中学 · ${esc(me.grade + me.room) || "新疆籍"}${moodEnabled ? ` · ${esc(mood.line)}` : ""}`
-    : `当前有 ${counts.pending} 条学生反馈待回复 · 已发布 ${counts.published} 篇内容${moodEnabled ? ` · ${esc(mood.slotLine)}` : ""}`;
+  const subMeta = student()
+    ? `上海市金山中学 · ${esc(me.grade + me.room) || "新疆籍"}`
+    : `当前有 ${counts.pending} 条学生反馈待回复 · 已发布 ${counts.published} 篇内容`;
+  const subMood = moodEnabled ? (student() ? mood.line : mood.slotLine) : "";
   const cta = student()
     ? btn("go:write", `${icon("plus")}提交反馈`, "primary")
     : btn("go:create/notice", `${icon("plus")}发布通知`, "primary");
@@ -1737,7 +1738,8 @@ function hero() {
         <div class="hero-copy">
           <small>${icon("calendar")}${todayStr()}${moodEnabled ? `<span class="term-chip${mood.isTerm ? " is-term" : ""}">${esc(mood.chip)}</span>` : ""}</small>
           <h1>${mood.greet}，${esc(me.name)}</h1>
-          <p>${sub}</p>
+          <p class="hero-sub-meta">${subMeta}</p>
+          ${subMood ? `<p class="hero-sub-mood">${esc(subMood)}</p>` : ""}
         </div>
         <div class="hero-cta">${cta}</div>
       </div>
