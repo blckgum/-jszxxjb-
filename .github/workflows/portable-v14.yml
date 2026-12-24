@@ -1,0 +1,38 @@
+name: Stage verified v1.4 portable archive
+on:
+  push:
+    branches: [release/v1.4]
+    paths: [.github/workflows/portable-v14.yml]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the published runtime and rebuild
+        run: |
+          curl -fsSL https://github.com/blckgum/-jszxxjb-/releases/download/v1.4-portable/Hongliuyun-Runtime-win64-py312.zip -o runtime.zip
+          echo '4daf1cd3bd6bd52b52817d37cb714b0afed54574ee909492064732a2fcee8967  runtime.zip' | sha256sum -c -
+          python3 -m zipfile -e runtime.zip runtime
+          python3 tools/build_portable.py --skip-runtime
+          mv dist/*便携版*.zip Hongliuyun-Portable-v1.4-88d33fe.zip
+      - name: Match every file and path against the locally tested archive
+        run: |
+          python3 - <<'PY'
+          import hashlib, zipfile
+          with zipfile.ZipFile("Hongliuyun-Portable-v1.4-88d33fe.zip") as z:
+              h = hashlib.sha256()
+              for name in sorted(z.namelist()):
+                  h.update(name.encode() + b'\0' + hashlib.sha256(z.read(name)).digest())
+              if h.hexdigest() != "634964aede465146cb7987577db886eca85514062e425a739a7f1ff821af9f08":
+                  raise SystemExit("Portable content mismatch")
+          PY
+          sha256sum Hongliuyun-Portable-v1.4-88d33fe.zip
+      - name: Stage without overwriting the previous asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload v1.4-portable Hongliuyun-Portable-v1.4-88d33fe.zip
