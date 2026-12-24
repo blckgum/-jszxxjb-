@@ -2156,7 +2156,7 @@ async function scheduledView(rev) {
   });
 }
 
-/* ---------------- ⑤ 详情页 (含附件下载、问卷统计与 CSV 导出) ---------------- */
+/* ---------------- ⑤ 详情页 (含内置 PDF 预览、问卷统计与管理端导出) ---------------- */
 function questionHtml(q, i, answers) {
   const name = "q" + i,
     value = answers?.[i],
@@ -2217,14 +2217,24 @@ function renderMediaAttachments(media) {
             (f, idx) => {
               const href = "/api/media/" + encodeURIComponent(f.id);
               const pdf = f.type === "application/pdf";
-              return `<a class="file-card" href="${href}" ${pdf ? `data-action="preview-pdf:${href}"` : "download"}>
+              if (pdf) {
+                return `<a class="file-card" href="${href}" data-action="preview-pdf:${href}">
+                  <span class="file-ext">${fileExtLabel("", f.type)}</span>
+                  <span class="file-info">
+                    <b>附件文件 ${idx + 1}</b>
+                    <small>应用内全屏预览 PDF</small>
+                  </span>
+                  ${icon("file")}
+                </a>`;
+              }
+              return `<div class="file-card is-static" aria-label="暂不支持在平板内直接打开">
                 <span class="file-ext">${fileExtLabel("", f.type)}</span>
                 <span class="file-info">
                   <b>附件文件 ${idx + 1}</b>
-                  <small>${pdf ? "全屏预览 PDF" : esc(f.type || "下载文件")}</small>
+                  <small>${esc(f.type || "文件")} · 暂不支持平板内直接打开</small>
                 </span>
-                ${icon(pdf ? "file" : "download")}
-              </a>`;
+                ${icon("file")}
+              </div>`;
             },
           )
           .join("")}

@@ -1672,6 +1672,14 @@ label.item {
   border-color: var(--primary-border);
   background: var(--bg-hover);
 }
+.file-card.is-static {
+  cursor: default;
+  opacity: 0.85;
+}
+.file-card.is-static:hover {
+  border-color: var(--border-color);
+  background: var(--bg-surface);
+}
 .file-ext {
   min-width: 44px;
   height: 36px;
