@@ -2023,6 +2023,7 @@ details summary::-webkit-details-marker {
 }
 .lightbox img {
   max-width: 92vw;
+  max-height: 86vh;
   max-height: 86dvh;
   border-radius: 14px;
   box-shadow: var(--shadow-md);
@@ -2957,12 +2958,14 @@ dialog.hly-dialog::backdrop {
 .net-bar.is-offline {
   background: var(--danger-bg);
   color: var(--danger);
+  border-color: rgba(179, 38, 30, 0.3);
   border-color: color-mix(in srgb, var(--danger) 30%, transparent);
 }
 .net-bar.is-queue,
 .net-bar.is-slow {
   background: var(--warning-bg);
   color: var(--warning);
+  border-color: rgba(180, 83, 9, 0.3);
   border-color: color-mix(in srgb, var(--warning) 30%, transparent);
 }
 .net-bar-btn {
@@ -3312,7 +3315,6 @@ dialog.confirm-dialog::backdrop {
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
-  container-type: inline-size;
 }
 .csv-table {
   width: 100%;
@@ -3767,12 +3769,14 @@ dialog.confirm-dialog::backdrop {
   background: var(--bg-hover);
   border-color: var(--border-strong);
 }
+.choice-pill.is-checked,
 .choice-pill:has(input:checked) {
   background: var(--primary-container);
   border-color: var(--primary);
   color: var(--primary-on-container);
   font-weight: 600;
 }
+.choice-pill.is-disabled,
 .choice-pill:has(input:disabled) {
   opacity: 0.48;
   cursor: not-allowed;

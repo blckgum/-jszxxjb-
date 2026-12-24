@@ -69,3 +69,13 @@
   - 单次流量：gzip **`459 B`**，原始 JSON **`933 B`**；`localStorage["hly_weather_v1"]` 约 `1 KB`；`weather.js` 源码约 `5.2 KB`，无定时轮询。
 - **传统节日 + 校园节点 + 新疆特色节日祝福**：
   - 在 `getAmbientMood()` 新增 `SPECIAL_FESTIVALS`（2026–2029 公历对照表）及固定日期节点，涵盖：**肉孜节（开斋节）、古尔邦节（宰牲节）、诺鲁孜节**，以及**除夕、春节、元宵、妇女节、劳动节、青年节、端午、高考加油、开学季、教师节、中秋、国庆、重阳、冬至、元旦、期末季**。
+
+## 真机适配（2026-12-24 18:58）
+- **目标真机**：华为擎云 C5e（`BZH5-W00`）、**HarmonyOS 3.0.0**、**Kirin 710A**、`8.0 GB` RAM、`128 GB` 存储、**`1920×1200`（16:10）**。
+- **HarmonyOS 3.0.0 旧版 WebView 兼容修复**：
+  - `.choice-pill` 增加 JS 类名同步（`syncChoicePills()` + 全局 `change` 委托），解决旧 WebView 不支持 `:has(input:checked)` 导致发布对象/反馈老师点选无高亮的问题。
+  - `.net-bar.is-offline` / `.is-slow` / `.is-queue` 在 `color-mix()` 前补全 `rgba(...)` 边框回退。
+  - `.lightbox img` 在 `max-height: 86dvh` 前补全 `86vh` 回退；移除 `.table-wrapper` 上无用的 `container-type: inline-size`。
+- **Kirin 710A 内存与预加载优化**：
+  - `preloadThemeAssets(includeAll)` 改为两阶段：首屏仅预解码当前主题明/暗双态 + 钟楼明/暗双态（4 张），进入设置页后再静默预解码其余 4 套主题。
+- **多端演示台升级**：`点我打开-C5e与手机端演示.html` 标注 `BZH5-W00 1920×1200`，并新增 `C5e 紧凑 (960×600 @ 2.0x)` 档位（同步至桌面 `红柳云-前端演示U盘包`）。

@@ -22,36 +22,70 @@ let mountainsEnabled = true;
 let moodEnabled = true;
 let modeTransitionRunning = false;
 let themeAssetsPreloaded = false;
+let allThemeAssetsPreloaded = false;
+const preloadedAssetSet = new Set();
 
-function preloadThemeAssets() {
-  if (themeAssetsPreloaded) return;
+function preloadUrls(urls) {
+  urls.forEach((src) => {
+    if (preloadedAssetSet.has(src)) return;
+    preloadedAssetSet.add(src);
+    const img = new Image();
+    img.decoding = "async";
+    img.src = src;
+    if (typeof img.decode === "function") img.decode().catch(() => {});
+  });
+}
+
+function themeAssetPair(themeId) {
+  const map = {
+    burgundy: ["/static/mountains-light.png", "/static/mountains-dark.png"],
+    tianshan: ["/static/theme-sayram-light.png", "/static/theme-sayram-dark.png"],
+    ink: ["/static/theme-lavender-light.png", "/static/theme-lavender-dark.png"],
+    amber: ["/static/theme-poplar-light.png", "/static/theme-poplar-dark.png"],
+    pine: ["/static/theme-grassland-light.png", "/static/theme-grassland-dark.png"],
+  };
+  return map[themeId] || map.burgundy;
+}
+
+function preloadThemeAssets(includeAll = false) {
   if (navigator.connection && navigator.connection.saveData) return;
+  if (includeAll && allThemeAssetsPreloaded) return;
+  if (!includeAll && themeAssetsPreloaded) return;
   themeAssetsPreloaded = true;
-  const files = [
-    "/static/mountains-light.png",
-    "/static/mountains-dark.png",
-    "/static/campus-clocktower.png",
-    "/static/campus-clocktower-dark.png",
-    "/static/theme-sayram-light.png",
-    "/static/theme-sayram-dark.png",
-    "/static/theme-lavender-light.png",
-    "/static/theme-lavender-dark.png",
-    "/static/theme-poplar-light.png",
-    "/static/theme-poplar-dark.png",
-    "/static/theme-grassland-light.png",
-    "/static/theme-grassland-dark.png",
-  ];
+  if (includeAll) allThemeAssetsPreloaded = true;
   const run = () => {
-    files.forEach((src) => {
-      const img = new Image();
-      img.decoding = "async";
-      img.src = src;
-      if (typeof img.decode === "function") img.decode().catch(() => {});
-    });
+    const core = [
+      ...themeAssetPair(currentTheme),
+      "/static/campus-clocktower.png",
+      "/static/campus-clocktower-dark.png",
+    ];
+    if (!includeAll) return preloadUrls(core);
+    preloadUrls([
+      ...core,
+      ...themeAssetPair("burgundy"),
+      ...themeAssetPair("tianshan"),
+      ...themeAssetPair("ink"),
+      ...themeAssetPair("amber"),
+      ...themeAssetPair("pine"),
+    ]);
   };
   if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 1200 });
   else setTimeout(run, 400);
 }
+
+// HarmonyOS 3.0.0 WebView 不支持 CSS :has()，用轻量类名同步点选高亮状态
+function syncChoicePills(scope = document) {
+  scope.querySelectorAll(".choice-pill").forEach((pill) => {
+    const inp = pill.querySelector("input");
+    if (!inp) return;
+    pill.classList.toggle("is-checked", Boolean(inp.checked));
+    pill.classList.toggle("is-disabled", Boolean(inp.disabled));
+  });
+}
+document.addEventListener("change", (e) => {
+  const pill = e.target?.closest?.(".choice-pill");
+  if (pill) syncChoicePills(pill.parentElement || document);
+});
 
 function getSavedTheme() {
   try {
@@ -1249,6 +1283,7 @@ function shell(tab, body, opts = {}) {
     updateModeButtons();
     updateTopbarScroll();
     updateNetBar();
+    syncChoicePills();
     return;
   }
 
@@ -1924,6 +1959,7 @@ function aboutView() {
 }
 
 function settingsView() {
+  preloadThemeAssets(true);
   const body = `
   <div class="settings-single-wrap">
     <section class="card stack">
