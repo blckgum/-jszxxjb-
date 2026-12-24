@@ -24,3 +24,5 @@ runtime/
 
 # Test scratch directory
 .tmp/
+
+dist/

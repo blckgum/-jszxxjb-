@@ -4,9 +4,9 @@
 
 ## 在电脑上启动
 
-带 runtime 的 Windows x64 私有包可直接解压并运行 start-web.cmd，跳过 Python 安装。启动脚本发现 data/school.sqlite3 时使用本机独立库，否则启动演示。正式校园站点按 [部署方案](DEPLOYMENT.md) 运行，不使用双击脚本。
-1. 安装 Python 3.12 或更高版本（已用 3.14 验证；启动脚本会自动探测 3.12/3.13/3.14 和 `python` 命令），将源码包完整解压到有写入权限的目录。首次安装依赖需要联网。
-2. Windows 双击 `start-web.cmd`。macOS 或 Linux 在项目目录执行 `sh start-web.command`。脚本会在项目内创建虚拟环境、安装依赖并打开浏览器。
+Windows x64 免安装便携包（GitHub Release `v1.4-portable` 的 `Hongliuyun-Portable-v1.4.zip`，或本地构建生成的 `dist/红柳云-便携版-v1.4.zip`）解压后直接双击 `start-web.cmd`，自带 Python 3.12 运行时与依赖，无需本机 Python、无需联网。启动脚本发现 data/school.sqlite3 时使用本机独立库，否则启动演示。正式校园站点按 [部署方案](DEPLOYMENT.md) 运行，不使用双击脚本。
+1. 源码运行需 Python 3.12 或更高版本（已用 3.13/3.14 验证；启动脚本会自动探测 3.12/3.13/3.14 和 `python` 命令），将源码包完整解压到有写入权限的目录。首次安装依赖需要联网。若本机没有任何 Python，首次双击 `start-web.cmd` 会自动从 GitHub Release `v1.4-portable` 下载约 24 MiB 的运行时并解压到 `runtime/`（仅首次需要联网；可用环境变量 `HLY_RUNTIME_URL` 指向校内镜像）；完全离线环境请直接使用完整便携包。
+2. Windows 双击 `start-web.cmd`。macOS 或 Linux 在项目目录执行 `sh start-web.command`。有 Python 时脚本会在项目内创建虚拟环境、安装依赖并打开浏览器；有 `runtime/` 时直接用它启动。
 3. 默认端口占用时自动选用空闲端口。以终端打印的网址为准，默认地址为 [http://127.0.0.1:3000/](http://127.0.0.1:3000/)。保持终端运行，按 Ctrl+C 停止。
 
 也可在 Python 3.12+ 虚拟环境中手动运行。

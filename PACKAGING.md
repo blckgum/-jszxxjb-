@@ -1,12 +1,12 @@
 # 红柳云 · 环境变量、最小前置条件与 exe/apk 打包方案
 
-> 本次整合**没有执行任何打包**，本文只列出以后打包/部署的路线、前置条件和验收清单。目标：让华为平板端只做“打开网页”这件事，把依赖都留在服务器/电脑侧。
+> 整合版 v1.4 已完成 Windows x64 **免安装便携包**（`dist/红柳云-便携版-v1.4.zip`，GitHub Release `v1.4-portable` 提供下载）；exe 安装包与 apk 仍未执行，本文中这两项只是路线、前置条件和验收清单。目标：让华为平板端只做“打开网页”这件事，把依赖都留在服务器/电脑侧。
 
 ## 1. 三种运行形态（先选形态，再谈打包）
 
 | 形态 | 跑在哪里 | 平板需要什么 | 电脑/服务器需要什么 |
 | --- | --- | --- | --- |
-| A. 本机演示 | 教师电脑，`127.0.0.1:3000` | 不能访问（`127.0.0.1` 只指设备自身） | Python 3.12+ 或自带 runtime 的 exe 包；首次装依赖可联网 |
+| A. 本机演示 | 教师电脑，`127.0.0.1:3000` | 不能访问（`127.0.0.1` 只指设备自身） | 免安装便携包（自带 runtime），或 Python 3.12+（首次装依赖可联网），或无 Python 时首次自动下载运行时 |
 | B. 校园服务器（推荐给平板用） | 信息老师管理的电脑/服务器 | 浏览器或 WebView APK + 校园网 HTTPS 地址 | 1 个常驻服务进程 + `data/` 可写目录 + Nginx HTTPS（证书在校内可信） |
 | C. 平板本地独立运行 | 华为平板本身 | 不适用 | 不推荐：需把 Python/FastAPI/SQLite 嵌入 APK（Chaquopy 等），体积大、维护成本高、未验证 |
 
@@ -25,6 +25,7 @@
 | `HLY_WEATHER_TTL` | 天气成功缓存秒数 | 否 | `1800` |
 | `HLY_WEATHER_RETRY` | 天气失败后冷却秒数 | 否 | `60` |
 | `HLY_WEATHER_TIMEOUT` | 服务端请求天气超时秒数 | 否 | `4` |
+| `HLY_RUNTIME_URL` | 首次启动自动下载运行时的地址（无 `runtime/` 且无本机 Python 时使用） | 否 | 默认 GitHub Release `v1.4-portable` 的 `Hongliuyun-Runtime-win64-py312.zip`（约 24 MiB）；校内可改为本地镜像地址 |
 | `HLY_BROWSER` | 仅测试用：指定浏览器 exe | 否 | 不设时自动找 chromium/msedge/chrome |
 | `HLY_SCREENSHOTS` | 仅测试用：截图输出目录 | 否 | 不设则不截图 |
 
@@ -38,7 +39,7 @@
 
 ### 3.1 本机演示（Windows 教师电脑）
 - 有：Windows 10/11 x64、现代浏览器、可写目录。
-- Python 3.12+（**仅当没有内置 runtime 时**）；首次启动联网安装 `requirements.txt`。已有 `.venv` 的整合目录可离线启动。
+- 三种环境满足其一：① 解压完整便携包（内置 `runtime/`，离线即用）；② 本机已有 Python 3.12+（首次 `pip install` 需联网）；③ 都没有时，首次双击 `start-web.cmd` 自动下载约 24 MiB 运行时到 `runtime/`（需联网；可用 `HLY_RUNTIME_URL` 改为校内镜像）。
 - 可选：FFmpeg（只在需要视频转码/封面时安装，需 libx264 + AAC）；MinIO/ntfy 全不需要。
 
 ### 3.2 校园服务器
@@ -53,14 +54,16 @@
 - 不需要：Python、SQLite、MinIO、ntfy、FFmpeg。外网天气非必需（服务端代理失败时前端才尝试直连，两者都不通回退缓存/示例）。
 - 浏览器定位权限：首次打开登录页会请求位置权限；允许后显示“当前位置”，拒绝/超时则使用默认位置“上海金山”。定位只在 HTTPS（校园正式站点）或 localhost 下可用。
 
-## 4. exe 打包路线（以后做，不在本次范围）
+## 4. 桌面打包路线（便携包已实现，exe 安装包以后做）
 
-### 方案 1（推荐，最快）：便携 Python runtime + 源码 zip
-项目 `start-web.cmd` 已内置 `runtime\python.exe` 优先逻辑，只需把运行时和依赖放进 `runtime\`：
-1. 取 Windows x64 Python 3.12 嵌入式/便携版（或用 WinPython / python-build-standalone 的 standalone 包，含 pip），在目标版本实体机上 `pip install -r requirements.txt` 到 `runtime\Lib\site-packages`。
-2. `runtime\`、全部 `.py`、`web\`、`assets\`、`start-web.cmd` 打成一个 zip；首次运行自动 `--demo`，检测到 `data\school.sqlite3` 自动切独立库。
-3. 好处：不改代码、不引入打包工具、启动快、杀毒误报少；缺点：是 zip 而不是单个 exe，必要时再套一个自解压启动器或 Inno Setup 安装包。
-4. 打包前删除开发机的 `.venv/`、`__pycache__/`、`demo-data/`、`.tmp/`；验证在**未装 Python 的干净 Windows** 上双击可启动。
+### 方案 1（已实现，推荐）：便携 Python runtime + 源码 zip
+- 构建：项目根目录运行 `.venv\Scripts\python.exe tools/build_portable.py`（已实测用 Python 3.14 的 pip 交叉安装 3.12 win_amd64 依赖；`--skip-runtime` 可复用已有 `runtime/` 只重新打包）。脚本下载 Python 3.12.10 embeddable 到 `runtime/`，写 `python312._pth`（必须含 `python312.zip`、`.`、`..`、`Lib\site-packages`、`import site`，否则无法导入项目模块），按 `requirements.txt` 安装依赖，校验导入后产出：
+  - `dist/红柳云-便携版-v1.4.zip`（约 34.4 MiB，解压即用，含源码与 runtime）
+  - `dist/红柳云-runtime-win64-py312.zip`（约 24.4 MiB，仅 runtime，供首次运行下载）
+- 发布：`release/v1.4` 分支只提交源码与 `tools/build_portable.py`（`dist/` 已在 `.gitignore`），不提交 zip；GitHub Release `v1.4-portable` 上传两个 zip，资产名 `Hongliuyun-Portable-v1.4.zip`、`Hongliuyun-Runtime-win64-py312.zip`。
+- 首次运行：`start-web.cmd` 检测到 `runtime\python.exe` 直接启动；否则复用 `.venv` 或本机 Python 3.12+；都没有时用 PowerShell 从 Release 下载 runtime zip 到 `runtime/` 并解压，之后可离线运行。下载失败会给出中文提示并保留手动安装 Python 的路径。
+- 注意：自动下载需要能访问 GitHub；学校内网可提前把 runtime zip 放到校内镜像并用 `HLY_RUNTIME_URL` 指向它；运行时仅支持 Windows x64；zip 解压后约 300 MB（含依赖）。
+- 优点：不改代码、不引入打包工具、启动快、杀毒误报少；缺点：是 zip 而不是单个 exe，必要时再套一个自解压启动器或 Inno Setup 安装包。
 
 ### 方案 2：PyInstaller / Nuitka 生成 exe
 - 入口做一个 `launcher.py`：内部调用 `uvicorn.run(create_app(root), ...)` 并 `webbrowser.open()`；单目录（one-folder）优先，避免 onefile 每次解压慢与更大的误报。
@@ -88,7 +91,15 @@ Inno Setup / MSIX 把方案 1 或 2 包成安装程序，创建开始菜单快�
 4. 备选（零打包）：不写代码，直接在平板浏览器把站点“添加到主屏幕”，效果接近 PWA，后续可无感更新。
 5. **不建议**做“完全离线独立 APK”：需要在 APK 里嵌 Python（Chaquopy 等）与 SQLite、并把天气/推送改成可选，复杂度和风险远大于收益；本系统定位是校园服务器 + 移动端 WebView 客户端。
 
-## 6. 平板真机验收清单（打包后在 C5e 上执行）
+## 6. 验收清单
+
+### 6.1 Windows 便携版 / 首次运行（本机已测，其他电脑仍需抽测）
+- 在未装 Python 的干净 Windows 上解压完整便携包，双击 `start-web.cmd` 可直接打开页面并登录。
+- 没有 `runtime/` 的源码包首次运行时能自动下载并解压 `runtime/`，之后二次启动不再下载。
+- 断网且无 `runtime/`、无 Python 时给出明确中文提示；`HLY_RUNTIME_URL` 指向本地镜像时可正常安装。
+- 360/火绒等安全软件未拦截 PowerShell 下载或运行时解压；学校代理环境下可在镜像中解决。
+
+### 6.2 平板真机验收清单（打包后在 C5e 上执行）
 - 安装/首次打开、登录页显示、演示或正式账号登录、首次强制改密。
 - 横竖屏切换、1920×1200 与分屏、软键盘弹出时表单不被遮挡。
 - 教师端发布通知/问卷、附件/PDF 预览（同源 PDF.js、Range）、学生提交、反馈与回复。
@@ -99,6 +110,6 @@ Inno Setup / MSIX 把方案 1 或 2 包成安装程序，创建开始菜单快�
 - 相册/相机、屏幕缩放、字体大小放大后布局不破。
 
 ## 7. 推荐落地顺序
-1. 先做**方案 1 便携包**：拷贝整合版 + runtime，验证在教师电脑双击 `start-web.cmd` 可离线启动。
+1. **方案 1 便携包已完成**（v1.4）：本机用无 Python 的干净 PATH 验证了 `runtime\python.exe` 启动、runtime 内跑接口测试；并在无 `runtime/` 的干净源码副本上验证了首次自动下载/解压后启动。仍需在另一台未装 Python 的教师电脑抽测一次。
 2. 学校服务器按 [DEPLOYMENT.md](DEPLOYMENT.md) 正式部署（Nginx HTTPS + 数据备份 + 备份恢复演练）。
 3. 平板先用浏览器访问学校 HTTPS 地址做真机验收；确认无问题后再按第 5 节做 APK，APK 指向同一地址即可。

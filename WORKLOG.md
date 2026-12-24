@@ -98,3 +98,11 @@
   - `main.py` CSP 增加 `connect-src 'self' https://api.open-meteo.com`。
 - **测试与验收**：`tests/test_weather.py` 扩为 7 个用例；`unittest discover` 42 个用例全部通过；`tests/desktop.py`、`tests/phone.py` 通过；Edge 实测定位授权（北京）显示当前位置实时天气、弹窗 7 天预报正常、工具页只有一个“发布填报/问卷”按钮且无页面报错；拦截 `/api/weather` 后直连 Open-Meteo 模拟响应成功。
 - **版本**：本版标记为 v1.4（`main.py` 服务版本、关于页徽章、天气请求 UA、`CHANGELOG.md` 新增 v1.4 条目）。
+
+## 免安装便携包与首次运行自动下载（2026-12-24 深夜）
+- 新增 `tools/build_portable.py`：下载 Python 3.12.10 embeddable 到 `runtime/`，写 `python312._pth`（含 `python312.zip`、`.`、`..`、`Lib\site-packages`、`import site`，否则项目模块无法导入），用 pip 交叉安装 `requirements.txt`（win_amd64/cp312）到 `runtime/Lib/site-packages`，校验导入、清理 `__pycache__`/`.pyc`。
+- 产物：`dist/红柳云-便携版-v1.4.zip`（34.4 MiB，完整包，解压根目录 `红柳云-便携版-v1.4`，内含 runtime、源码、web、assets、deploy 与文档）；`dist/红柳云-runtime-win64-py312.zip`（24.4 MiB，zip 根部即 python.exe，供首次运行下载）。`dist/`、`runtime/` 已加入 `.gitignore`。
+- 首次下载解压后修复：`ModuleNotFoundError: No module named 'admin_store'` —— embeddable Python 的 `._pth` 会关闭 sys.path 自动添加脚本目录，加入 `..` 后解决。
+- 干净环境验证：解压便携包，清空 Python 相关 PATH（仅 `C:\Windows\System32;C:\Windows`），`cmd /c start-web.cmd` 启动成功（随机端口），`/api/config`、`/api/weather`、教师登录、`/api/me` 冒烟通过；`runtime/python.exe -B -m unittest discover -s tests -p "test_api.py" -q` 12 个接口用例通过（24.3s）。
+- `start-web.cmd`（CRLF）：存在 `runtime\python.exe` 直接启动；否则复用 `.venv` 或本机 Python 3.12+；都没有时用 PowerShell（`Invoke-WebRequest` + `System.IO.Compression.ZipFile::ExtractToDirectory`）下载约 24 MiB runtime zip 到 `runtime/` 后启动，下载失败给中文提示；下载地址可用 `HLY_RUNTIME_URL` 覆盖，默认指向 GitHub Release `v1.4-portable` 的 `Hongliuyun-Runtime-win64-py312.zip`。
+- 发布：`release/v1.4` 分支推送源码/构建脚本/文档；GitHub Release `v1.4-portable` 上传 `Hongliuyun-Portable-v1.4.zip`、`Hongliuyun-Runtime-win64-py312.zip`，不向 git 仓库写二进制。首次自动下载用本地镜像 + 正式 Release 地址各验证一次。
