@@ -87,12 +87,16 @@ def connect(root):
     )
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
+    db.execute(
+        "ATTACH DATABASE ? AS vault", (str(Path(root) / "private" / "admins.sqlite3"),)
+    )
     return db
 
 
 def init(root):
     root = Path(root)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    (root / "private").mkdir(mode=0o700, exist_ok=True)
     (root / "media").mkdir(mode=0o700, exist_ok=True)
     (root / "avatars").mkdir(mode=0o700, exist_ok=True)
     db = connect(root)
@@ -101,6 +105,17 @@ def init(root):
         db.executescript(SCHEMA)
         # Existing installations store all media on disk and have no posters.
         with write(db):
+            db.execute("""CREATE TABLE IF NOT EXISTS vault.admins(
+                username TEXT PRIMARY KEY COLLATE NOCASE, verifier TEXT)""")
+            # Upgrade legacy admin records without storing a second active verifier.
+            db.execute("""INSERT INTO vault.admins(username,verifier)
+                        SELECT username,password FROM users WHERE role='admin' AND password<>''""")
+            db.execute("""UPDATE users SET password='',must_change=0
+                        WHERE role='admin' AND password<>''""")
+            if db.execute("""SELECT 1 FROM users u LEFT JOIN vault.admins v
+                ON v.username=u.username WHERE u.role='admin' AND u.active
+                AND v.verifier IS NULL""").fetchone():
+                raise RuntimeError("管理员凭据缺失，请恢复配套的 data/private 备份")
             additions = {
                 "feedback": {"deleted": "INTEGER NOT NULL DEFAULT 0"},
                 "media": {

@@ -9,4 +9,6 @@ if [ ! -x .venv/bin/python ]; then
   fi
 fi
 .venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt
-exec .venv/bin/python main.py --demo --open-browser
+mode=--demo
+if [ -f data/school.sqlite3 ]; then mode=--local; fi
+exec .venv/bin/python main.py "$mode" --open-browser

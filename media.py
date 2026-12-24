@@ -14,25 +14,39 @@ from db import check, now, write
 from video import MAX_VIDEO, prepare_video
 
 router = APIRouter(prefix="/api")
+DOCUMENTS = {"application/pdf", "text/plain", "text/csv"}
 MAX_IMAGE = 10 * 1024 * 1024
 
 
 def mp4_container(data):
     # Basic ISO BMFF framing check, not a codec or malware scan.
-    pos, boxes = 0, set()
-    if data[4:8] != b"ftyp" or data[8:12] not in (
-        b"isom",
-        b"iso2",
-        b"mp41",
-        b"mp42",
-        b"avc1",
-        b"M4V ",
+    if (
+        len(data) < 12
+        or data[4:8] != b"ftyp"
+        or data[8:12]
+        not in (
+            b"isom",
+            b"iso2",
+            b"mp41",
+            b"mp42",
+            b"avc1",
+            b"M4V ",
+        )
     ):
         return False
+    pos, boxes = 0, set()
     while pos + 8 <= len(data):
         n = int.from_bytes(data[pos : pos + 4], "big")
         tag = data[pos + 4 : pos + 8]
-        if n < 8 or pos + n > len(data):
+        header = 8
+        if n == 1:
+            if pos + 16 > len(data):
+                return False
+            n = int.from_bytes(data[pos + 8 : pos + 16], "big")
+            header = 16
+        elif n == 0:
+            n = len(data) - pos
+        if n < header or pos + n > len(data):
             return False
         boxes.add(bytes(tag))
         pos += n
@@ -70,7 +84,8 @@ def sanitize(data, mime, root):
 async def upload(request: Request, me: Publisher, db: DB):
     mime = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
     check(
-        mime in ("image/jpeg", "image/png", "image/webp", "video/mp4"),
+        mime in DOCUMENTS
+        or mime in ("image/jpeg", "image/png", "image/webp", "video/mp4"),
         "不支持的格式",
         415,
     )
@@ -92,8 +107,23 @@ def check_quota(db, uid):
 
 def store_upload(state, me, db, data, mime):
     check_quota(db, me["id"])
-    content, poster = sanitize(data, mime, state.root)
-    kind = "video/mp4" if poster else "image/jpeg"
+    if mime in DOCUMENTS:
+        if mime == "application/pdf":
+            check(
+                data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF"),
+                "PDF 格式有误",
+                422,
+            )
+        else:
+            try:
+                text = data.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                check(False, "文本请使用 UTF-8 编码", 422)
+            check(text.strip() and "\0" not in text, "无效文本", 422)
+        content, poster, kind = bytes(data), None, mime
+    else:
+        content, poster = sanitize(data, mime, state.root)
+        kind = "video/mp4" if poster else "image/jpeg"
     ident = secrets.token_hex(16)
     storage = state.storage
     try:

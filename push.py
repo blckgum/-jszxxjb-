@@ -58,15 +58,22 @@ class Ntfy:
 
     def enqueue(self, db, ids):
         # Save only a recipient and time, in the business transaction. No HTTP in writes.
-        rows = db.execute("""SELECT u.id,u.username,s.topic FROM push_subscriptions s
-                           JOIN users u ON s.uid=u.id WHERE u.active=1""")
+        id_list = list(dict.fromkeys(ids))
+        if not id_list:
+            return
+        placeholders = ",".join("?" for _ in id_list)
+        rows = db.execute(
+            f"""SELECT u.id,u.username,s.topic FROM push_subscriptions s
+                JOIN users u ON s.uid=u.id WHERE u.active=1 AND u.id IN ({placeholders})""",
+            id_list,
+        )
         stamp = now()
         db.executemany(
             "INSERT INTO push_queue(uid,created,due) VALUES(?,?,?)",
             (
                 (r["id"], stamp, stamp)
                 for r in rows
-                if r["id"] in ids and r["topic"] == self.topic(r["username"])
+                if r["topic"] == self.topic(r["username"])
             ),
         )
 

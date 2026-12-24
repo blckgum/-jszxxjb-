@@ -1,6 +1,7 @@
 import argparse
 import asyncio
-import getpass
+import socket
+import admin_store
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -15,7 +16,7 @@ import live
 import media
 import publishing
 import push
-from db import connect, init, password_hash
+from db import connect, init
 from storage import Storage
 
 BASE = Path(__file__).resolve().parent
@@ -131,6 +132,7 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--local", action="store_true")
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--open-browser", action="store_true")
     parser.add_argument("--init-admin", action="store_true")
@@ -146,32 +148,57 @@ if __name__ == "__main__":
         try:
             if db.execute("SELECT 1 FROM users WHERE role='admin'").fetchone():
                 parser.error("管理员已存在")
-            pwd = getpass.getpass("设置 admin 密码（12–128 位） ")
-            if not 12 <= len(pwd.strip()) <= 128 or pwd != getpass.getpass("确认密码 "):
-                parser.error("长度不足或两次密码不一致")
-            db.execute(
-                "INSERT INTO users(username,name,role,password) VALUES('admin','管理员','admin',?)",
-                (password_hash(pwd),),
-            )
+            admin_store.register(db, "admin", "管理员", admin_store.prompt())
+        except ValueError as exc:
+            parser.error(str(exc))
         finally:
             db.close()
     else:
-        if args.open_browser and (not args.demo or args.host != "127.0.0.1"):
-            parser.error("自动打开网页仅限本机演示")
-        application = create_app(root, args.demo, secure=not args.demo)
+        if args.demo and args.local:
+            parser.error("演示模式和本地正式库不能同时使用")
+        local = args.demo or args.local
+        if local and args.host != "127.0.0.1":
+            parser.error("本地模式仅允许 127.0.0.1")
+        if args.open_browser and not local:
+            parser.error("自动打开网页仅限本机模式")
+        application = create_app(root, args.demo, secure=not local)
         if args.open_browser:
             import threading
             import webbrowser
 
+            # Keep the selected socket open so another process cannot claim the port.
+            listener = socket.socket()
+            try:
+                listener.bind((args.host, args.port))
+            except OSError:
+                listener.bind((args.host, 0))
+            args.port = listener.getsockname()[1]
             url = f"http://127.0.0.1:{args.port}/"
-            print("红柳云本机演示", url, "请勿录入真实学生资料。按 Ctrl+C 停止。")
-            timer = threading.Timer(1.5, webbrowser.open, args=[url])
-            timer.daemon = True
-            timer.start()
+            print("红柳云本机服务", url, "请勿录入真实学生资料。按 Ctrl+C 停止。")
+
+            class LocalServer(uvicorn.Server):
+                async def startup(self, sockets=None):
+                    await super().startup(sockets=sockets)
+                    if self.started:
+                        threading.Thread(
+                            target=webbrowser.open, args=(url,), daemon=True
+                        ).start()
+
+            config = uvicorn.Config(
+                application,
+                host=args.host,
+                port=args.port,
+                proxy_headers=False,
+                access_log=False,
+            )
+            with listener:
+                LocalServer(config).run(sockets=[listener])
+            raise SystemExit
         uvicorn.run(
             application,
             host=args.host,
             port=args.port,
-            proxy_headers=False,
+            proxy_headers=not local,
+            forwarded_allow_ips="127.0.0.1",
             access_log=False,
         )

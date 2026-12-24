@@ -209,6 +209,12 @@ def scope(me):
     return " AND ".join(where), params
 
 
+# The users table only stores a verifier for non-admins and fresh demo accounts.
+VERIFIER = """CASE WHEN role='admin' AND password='' THEN
+ (SELECT verifier FROM vault.admins v WHERE v.username=users.username)
+ ELSE password END"""
+
+
 @router.post("/login")
 def login(payload: Login, request: Request, response: Response, db: DB):
     name = payload.username.strip().lower()
@@ -228,15 +234,18 @@ def login(payload: Login, request: Request, response: Response, db: DB):
                 for k in keys
             ]
         row = db.execute(
-            f"SELECT {PUBLIC},password FROM users WHERE username=?", (name,)
+            f"SELECT {PUBLIC},{VERIFIER} AS password FROM users WHERE username=?",
+            (name,),
         ).fetchone()
-        valid = matches(payload.password, row["password"] if row else DUMMY)
+        valid = matches(
+            payload.password, row["password"] if row and row["password"] else DUMMY
+        )
     check(valid and row and row["active"], "账号或密码有误，或账号已停用", 401)
     token = secrets.token_urlsafe(32)
     with write(db):
         check(
             db.execute(
-                "SELECT 1 FROM users WHERE id=? AND active AND password=?",
+                f"SELECT 1 FROM users WHERE id=? AND active AND {VERIFIER}=?",
                 (row["id"], row["password"]),
             ).fetchone(),
             "请重新登录",
@@ -291,15 +300,28 @@ def change(
         "请使用不同的新密码",
         422,
     )
-    old = db.execute("SELECT password FROM users WHERE id=?", (me["id"],)).fetchone()[0]
+    row = db.execute(
+        f"SELECT password,{VERIFIER} AS verifier FROM users WHERE id=? AND active",
+        (me["id"],),
+    ).fetchone()
+    check(row and row["verifier"], "请重新登录", 401)
+    old = row["verifier"]
     with HASH_WORKERS:
         check(matches(payload.old, old), "原密码有误", 400)
         hashed = password_hash(payload.new)
     with write(db):
-        changed = db.execute(
-            "UPDATE users SET password=?,must_change=0 WHERE id=? AND password=? AND active",
-            (hashed, me["id"], old),
-        )
+        if me["role"] == "admin" and not row["password"]:
+            changed = db.execute(
+                """UPDATE vault.admins SET verifier=?
+                WHERE username=? AND verifier=? AND EXISTS
+                (SELECT 1 FROM users WHERE id=? AND active AND role='admin')""",
+                (hashed, me["username"], old, me["id"]),
+            )
+        else:
+            changed = db.execute(
+                "UPDATE users SET password=?,must_change=0 WHERE id=? AND password=? AND active",
+                (hashed, me["id"], old),
+            )
         check(changed.rowcount, "密码已更新，请重新登录", 401)
         db.execute("DELETE FROM sessions WHERE uid=?", (me["id"],))
         audit(db, me["id"], "password", me["id"])
@@ -700,7 +722,8 @@ def reset(uid: ID, db: DB, me: Manager):
 
 class Batch(Input):
     ids: list[ID] = Field(min_length=1, max_length=100)
-    action: str = Field(pattern="^(enable|disable|reset)$")
+    action: str = Field(pattern="^(enable|disable|reset|duties)$")
+    duties: list[str] | None = Field(default=None, max_length=5)
 
 
 @router.post("/accounts/batch")
@@ -711,16 +734,44 @@ def batch(payload: Batch, db: DB, me: Manager):
         for uid in ids:
             target(db, me, uid)
 
+    if payload.action == "duties":
+        check(
+            payload.duties is not None and set(payload.duties) <= STUDENT_DUTIES,
+            "学生职务无效",
+            422,
+        )
+        options = list(dict.fromkeys(payload.duties))
+        dept, titles = csv_titles("student", "|".join(options))
+        with write(db):
+            verify()
+            for uid in ids:
+                student = db.execute(
+                    "SELECT duty FROM users WHERE id=? AND role='student'", (uid,)
+                ).fetchone()
+                check(student, "只能批量设置学生职务", 422)
+                duty = (
+                    student["duty"]
+                    if student["duty"] in options
+                    else (options[0] if len(options) == 1 else "")
+                )
+                db.execute(
+                    "UPDATE users SET department=?,titles=?,duty=? WHERE id=?",
+                    (dept, titles, duty, uid),
+                )
+                audit(db, me["id"], "batch_duties", uid)
+        return {"total": len(ids), "credentials": []}
+    check(payload.duties is None, "此操作不支持职务参数", 422)
     verify()
     credentials = []
     if payload.action == "reset":
         with HASH_WORKERS:
             for uid in ids:
                 pwd = "H" + secrets.token_urlsafe(12)
-                name = db.execute(
+                row = db.execute(
                     "SELECT username FROM users WHERE id=?", (uid,)
-                ).fetchone()[0]
-                credentials.append({"username": name, "password": pwd})
+                ).fetchone()
+                check(row, "不可操作此账号")
+                credentials.append({"username": row[0], "password": pwd})
             hashes = [password_hash(item["password"]) for item in credentials]
     with write(db):
         verify()
