@@ -1,11 +1,12 @@
 # 红柳云 Web 对接说明
 
-本版合入 `feat/frontend-redesign` 的 `b18d18c`，维护同学的登录页、首页、主题和图表实现。关于页从设置进入 `#settings/about`，旧 `#about` 链接补齐设置层级。样式仅在关于页加载。前端其余功能未另行改版。
+本版合入 `feat/frontend-redesign` 的 `b18d18c`，维护同学的登录页、首页、主题和图表实现。关于页从设置进入 `#settings/about`，旧 `#about` 链接补齐设置层级。样式仅在关于页加载。前端其余功能未另行改版。整合版把“发布填报”和“创建问卷”合并成单一「发布填报/问卷」按钮（首页快捷项与工具页统一走 `go:create/form`），并把天气请求改为同源接口（见下文）。
 
 ## 已有页面对应的接口
 
 - 使用同源 `/api` 和 HttpOnly Cookie。写请求带 `X-HLY: 1`。以 JSON 传参，附件发送文件原始字节。错误详情取 detail。正式环境用 HTTPS。
 - 登录和本人资料返回 role、department、titles、perms、manager、must_change 等字段。新账号和重置密码后强制首次改密。学生职务不授予管理、审核或发布权限。教师的管理范围和发布范围由后端校验。
+- 天气与穿衣建议：`web/weather.js` 先读取 `localStorage` 缓存，过期后尝试浏览器定位，再请求同源 `GET /api/weather`（公开接口，登录页无需登录；有定位时带 `?lat=&lon=`），返回 `{current, daily}`。同源接口失败时，浏览器直连 `https://api.open-meteo.com/v1/forecast` 兜底（CSP `connect-src` 已放行该来源），仍失败则使用离线演示数据。前端继续使用原来的 WMO 映射、穿衣建议。定位不可用或被拒绝时使用默认坐标上海金山；定位只在 HTTPS 或 localhost 下可用。
 - 创建账号 `POST /api/accounts`，修改 `PATCH /api/accounts/{id}`。单独分配权限时须留意教师的年级、班级和 publish_scope。已存在的账号不能直接切换角色。批量导入、启停与重置见 README。
 - `PATCH /api/posts/{id}` 上传 title、subtitle、body 和附件 ID 数组 add_media、remove_media。问卷和填报已有提交后不得换题。通知、资讯更新会重新标记未读。`DELETE /api/posts/{id}` 撤回，作者和获授权的审核人员可操作。可传 revision 做版本冲突检查，冲突返回 409。删除时将 revision 放在查询参数。
 - 审核用 `GET /api/moderation/items` 和 `POST /api/moderation/posts/{id}/review`。驳回后不向学生及游客提供正文和附件。撤回反馈或回复不会解除每小时一次的限制。授权审核员可查询反馈，校方上线前需核定人员及隐私告知。
@@ -15,6 +16,7 @@
 | 功能 | 接口及规则 |
 |---|---|
 | 游客只读 | 已按需求移除 `/api/guest/news*`，全部资讯与附件仅限登录后访问 |
+| 天气 | 已接入同源 `GET /api/weather`：服务端代理 Open-Meteo，支持 `?lat=&lon=` 定位查询并按位置缓存约 30 分钟，失败返回上次数据或 503；默认坐标可用 `HLY_WEATHER_LAT`/`HLY_WEATHER_LON` 调整；代理不可用时前端直连 Open-Meteo 兜底 |
 | 职务和资料 | GET /api/me 返回以竖线分隔的 duties 和当前 duty。POST /api/me/duty 传 duty。GET /api/me/avatar 读取本人照片。POST /api/accounts/profiles 接收八列 CSV |
 | 忘记密码 | POST /api/recovery 传 username。返回统一结果，管理人员查看账号列表的 recovery_at，线下核实再重置 |
 | 即时更新 | 同源 WebSocket /api/live 发送 ready、heartbeat、refresh。收到 refresh 后重新调用业务接口，避免覆盖草稿。4401 表示会话失效 |

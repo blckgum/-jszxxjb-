@@ -1,14 +1,19 @@
 (function (global) {
   'use strict';
 
-  const CACHE_KEY = 'hly_weather_v1';
+  const CACHE_KEY = 'hly_weather_v2';
   const CACHE_TTL = 30 * 60 * 1000; // 30 分钟
-  const API_URL =
-    'https://api.open-meteo.com/v1/forecast' +
-    '?latitude=30.74&longitude=121.34' +
-    '&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m' +
-    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
-    '&timezone=Asia%2FShanghai&forecast_days=7';
+  // 主路径：同源代理，由后端 weather.py 访问 Open-Meteo 并缓存，避免 CSP 拦截、
+  // 避免平板所在内网暴露第三方请求，也减少弱网下的等待。
+  const API_URL = '/api/weather';
+  // 兜底路径：后端代理不可用（或纯静态部署）时，浏览器直连 Open-Meteo。
+  // 需要在 CSP 中允许该来源；无外网或 HTTP 局域网页面（混合内容）时仍会失败并回退示例数据。
+  const DIRECT_URL = 'https://api.open-meteo.com/v1/forecast';
+  const DEFAULT_POSITION = { lat: 30.74, lon: 121.34 }; // 上海金山
+  const FIELDS = {
+    current: 'temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+  };
 
   // 上海金山离线/失败兜底示例数据
   function createFallbackData() {
@@ -149,7 +154,77 @@
     }
   }
 
-  // 加载天气数据（优先缓存 -> Open-Meteo -> 兜底数据）
+  // 读取设备定位；不支持、被拒绝或超时都返回 null，随后使用默认位置。
+  // 浏览器要求安全上下文（HTTPS 或 localhost）才会允许定位。
+  function geolocate() {
+    return new Promise((resolve) => {
+      if (!global.navigator || !global.navigator.geolocation) {
+        resolve(null);
+        return;
+      }
+      let settled = false;
+      const finish = (value) => {
+        if (!settled) {
+          settled = true;
+          resolve(value);
+        }
+      };
+      const timer = setTimeout(() => finish(null), 3500);
+      try {
+        global.navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            clearTimeout(timer);
+            const lat = Number(pos.coords.latitude);
+            const lon = Number(pos.coords.longitude);
+            finish(Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null);
+          },
+          () => {
+            clearTimeout(timer);
+            finish(null);
+          },
+          { enableHighAccuracy: false, timeout: 3000, maximumAge: 10 * 60 * 1000 },
+        );
+      } catch {
+        clearTimeout(timer);
+        finish(null);
+      }
+    });
+  }
+
+  async function fetchJson(url, timeoutMs) {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, {
+        signal: controller ? controller.signal : undefined,
+        cache: 'no-store',
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (!json || !json.current || !json.daily) {
+        throw new Error('Invalid weather payload');
+      }
+      return json;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  function directUrl(pos) {
+    const query = [
+      ['latitude', pos.lat.toFixed(4)],
+      ['longitude', pos.lon.toFixed(4)],
+      ['current', FIELDS.current],
+      ['daily', FIELDS.daily],
+      ['timezone', 'Asia/Shanghai'],
+      ['forecast_days', '7'],
+    ]
+      .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+      .join('&');
+    return `${DIRECT_URL}?${query}`;
+  }
+
+  // 加载天气数据：本地缓存 -> 设备定位 -> 本站 /api/weather -> 直连 Open-Meteo -> 兜底数据
   async function load(forceRefresh = false) {
     if (!forceRefresh) {
       const cached = getCached();
@@ -160,34 +235,32 @@
       return createFallbackData();
     }
 
+    const pos = await geolocate();
+    const target = pos || DEFAULT_POSITION;
+    const place = pos ? '当前位置' : '上海金山';
+    let json = null;
     try {
-      const controller = typeof AbortController === 'function' ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
-
-      const res = await fetch(API_URL, {
-        signal: controller ? controller.signal : undefined,
-        cache: 'no-store',
-      });
-      if (timer) clearTimeout(timer);
-
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      if (!json || !json.current || !json.daily) {
-        throw new Error('Invalid weather payload');
-      }
-
-      const data = {
-        isFallback: false,
-        updatedAt: Date.now(),
-        location: '上海金山',
-        current: json.current,
-        daily: json.daily,
-      };
-      setCached(data);
-      return data;
+      const query = pos
+        ? `?lat=${encodeURIComponent(pos.lat)}&lon=${encodeURIComponent(pos.lon)}`
+        : '';
+      json = await fetchJson(API_URL + query, 6000);
     } catch {
-      return createFallbackData();
+      try {
+        json = await fetchJson(directUrl(target), 6000);
+      } catch {
+        return createFallbackData();
+      }
     }
+
+    const data = {
+      isFallback: false,
+      updatedAt: Date.now(),
+      location: place,
+      current: json.current,
+      daily: json.daily,
+    };
+    setCached(data);
+    return data;
   }
 
   global.HLY_WEATHER = {

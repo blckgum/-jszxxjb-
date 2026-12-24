@@ -21,3 +21,6 @@ android/.idea/
 
 *.sqlite3*
 runtime/
+
+# Test scratch directory
+.tmp/

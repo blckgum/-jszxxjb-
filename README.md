@@ -5,11 +5,11 @@
 ## 在电脑上启动
 
 带 runtime 的 Windows x64 私有包可直接解压并运行 start-web.cmd，跳过 Python 安装。启动脚本发现 data/school.sqlite3 时使用本机独立库，否则启动演示。正式校园站点按 [部署方案](DEPLOYMENT.md) 运行，不使用双击脚本。
-1. 安装 Python 3.12，将源码包完整解压到有写入权限的目录。首次安装依赖需要联网。
+1. 安装 Python 3.12 或更高版本（已用 3.14 验证；启动脚本会自动探测 3.12/3.13/3.14 和 `python` 命令），将源码包完整解压到有写入权限的目录。首次安装依赖需要联网。
 2. Windows 双击 `start-web.cmd`。macOS 或 Linux 在项目目录执行 `sh start-web.command`。脚本会在项目内创建虚拟环境、安装依赖并打开浏览器。
 3. 默认端口占用时自动选用空闲端口。以终端打印的网址为准，默认地址为 [http://127.0.0.1:3000/](http://127.0.0.1:3000/)。保持终端运行，按 Ctrl+C 停止。
 
-也可在 Python 3.12 虚拟环境中手动运行。
+也可在 Python 3.12+ 虚拟环境中手动运行。
 
 ```sh
 python -m pip install -r requirements.txt
@@ -20,16 +20,16 @@ python main.py --demo
 
 ## 五分钟验收
 
-1. 教师端创建问卷，填写标题、题目和选项。在发布对象中选择高一 1 班，确认人数并发布。普通教师只能查看本人发布的内容和结果，审核权限单独授权。
+1. 教师端点击「发布填报/问卷」，填写标题、题目和选项。在发布对象中选择高一 1 班，确认人数并发布。普通教师只能查看本人发布的内容和结果，审核权限单独授权。
 2. 学生端点待填项目，提交后查看已提交状态。点通知或反馈进入详情消除未读。反馈页可选接收人并实名提交。所有接收人共用每名学生滚动 3600 秒一次的限额。选择陈老师后可切回 teacher 回复。
-3. 教师端点最近发布中的问卷，查看收件明细和个人回答。针对反馈的回复只发给原学生。教师另行发布的反馈按其所选收件人分发。
+3. 教师端点最近发布的填报/问卷，查看收件明细和个人回答。针对反馈的回复只发给原学生。教师另行发布的反馈按其所选收件人分发。
 4. 管理员端进入账号管理，下载模板，替换示例行，以 UTF-8 CSV 保存并导入。可跨页勾选账号，批量启用、停用、重置密码。每批最多 100 人。临时密码只在成功时返回一次，逐人分发后删除临时文件。新账号首次改密后必须重新登录。
 5. 教师打开自己发布的通知或资讯，点编辑内容或撤回。编辑会重置已读状态，收件人不变。撤回后收件箱移除内容。管理员可从信息管理审核内容。
 6. 进入“设置 → 关于”，核对中英文简介、署名、监制和技术支持。左上角箭头、浏览器后退均回到设置。日夜模式由上一级设置控制。介绍中的考勤和活动管理为项目规划，本版未提供独立模块。技术支持栏用于标注开发工具。
 
 ## 已接入和待接入
 
-已接入同学的日夜版，保留原有登录、首页、主题、设置及管理页面。前端改动限于关于页及其入口和返回路径。游客只读资讯、学生职务切换、忘记密码申请、实时更新和设备订阅目前提供后端接口，原版页面暂无这些入口。存储清理、定时夜间模式和诊断导出等界面待后续对接。详见[对接说明](FRONTEND.md)。
+本目录是 `feat/frontend-redesign` 与 `main` 后端的整合版，已合入同学的新版登录页、首页、5 套新疆主题、天气与穿衣建议、批量职务、5 列/8 列名单等改动。游客只读接口已按需求从前端和后端移除；学生职务切换、忘记密码申请、实时更新和设备订阅目前提供后端接口，原版页面暂无这些入口。天气默认由服务端同源接口 `GET /api/weather` 提供（支持 `?lat=&lon=` 传入设备定位坐标，按位置缓存 30 分钟，失败时回退上次数据或离线示例）；服务端代理不可用时，前端可直连 Open-Meteo 兜底（CSP 已放行 `api.open-meteo.com`）。存储清理、定时夜间模式和诊断导出等界面待后续对接。详见[对接说明](FRONTEND.md)、[整合与验收报告](INTEGRATION.md)、[打包与最小前置条件](PACKAGING.md)。
 
 ## CSV 规则
 
@@ -68,19 +68,22 @@ FastAPI + SQLite WAL，数据库和媒体文件保存在静态目录以外。启
 | 账号 | GET /accounts，POST /accounts/import、/accounts/profiles、/accounts/batch、/accounts/{uid}/reset、/accounts/{uid}/status |
 | 名单 | GET /groups、/students、/teachers，POST /audience |
 | 发布 | GET /home，GET、POST /posts，GET、PATCH、DELETE /posts/{id}，GET /posts/{id}/results、/posts/{id}/statistics |
-| 游客 | GET /guest/news、/guest/news/{id}、/guest/news/{id}/media/{ident} |
+| 天气 | GET /weather（公开；服务端代理 Open-Meteo，支持 `?lat=&lon=` 定位查询；前端直连 Open-Meteo 兜底；登录页无需登录即可显示） |
 | 消息 | WebSocket /live，GET、POST /push |
 | 学生 | POST /posts/{id}/read、/posts/{id}/submit |
 | 私人反馈 | GET、POST /messages，GET /messages/{id}，POST /messages/{id}/reply |
 | 附件 | POST /media，GET /media/{id}，DELETE /media/{id} 仅限本人未发布文件 |
 
-激活虚拟环境后执行。视频用例需要系统 FFmpeg 和 libx264，否则会跳过或无法生成样片。手机检查使用系统 chromium，缺少时先用 python -m playwright install chromium 安装浏览器。
+激活虚拟环境后执行。视频用例需要系统 FFmpeg 和 libx264，否则会跳过或无法生成样片。桌面与手机检查会自动查找 Chromium、Edge、Chrome（也可用环境变量 `HLY_BROWSER` 指定浏览器可执行文件），不再要求系统必须有 `chromium` 命令。
 
 ```sh
 python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 python tests/desktop.py
+python tests/phone.py
 ```
+
+本次整合的验收结果、已知限制见[整合与验收报告](INTEGRATION.md)；环境变量、平板最小前置条件以及以后打 exe/apk 的路线见[打包与最小前置条件](PACKAGING.md)。
 
 测试使用独立临时数据库。桌面检查需要先在默认端口运行本机演示服务，使用默认演示账号。开发时不要把数据库、媒体、账号表、私钥、临时密码或运行日志加入版本库。
 

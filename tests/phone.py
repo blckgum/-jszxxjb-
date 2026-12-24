@@ -1,6 +1,5 @@
 """Run an end-to-end check with a disposable local server, fictional users and a phone viewport."""
 
-import shutil
 import socket
 import sys
 import tempfile
@@ -13,6 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from main import create_app
+from browser import find_browser
 
 
 def check(page, url):
@@ -43,7 +43,7 @@ def check(page, url):
     page.locator("#rotate").click()
     page.locator("select").select_option("390,844")
     switch("教师")
-    action("go:create/survey")
+    action("go:create/form")
     f.locator("[name=title]").fill("测试社团问卷")
     f.locator(".q").fill("参加哪个社团？")
     f.locator(".options").fill("篮球社\n书法社")
@@ -129,7 +129,7 @@ if __name__ == "__main__":
             if server.started:
                 break
             time.sleep(0.05)
-        browser = p.chromium.launch(executable_path=shutil.which("chromium"))
+        browser = p.chromium.launch(executable_path=find_browser())
         try:
             check(
                 browser.new_page(viewport=dict(width=1024, height=960)),

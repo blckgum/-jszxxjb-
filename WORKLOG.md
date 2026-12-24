@@ -79,3 +79,22 @@
 - **Kirin 710A 内存与预加载优化**：
   - `preloadThemeAssets(includeAll)` 改为两阶段：首屏仅预解码当前主题明/暗双态 + 钟楼明/暗双态（4 张），进入设置页后再静默预解码其余 4 套主题。
 - **多端演示台升级**：`点我打开-C5e与手机端演示.html` 标注 `BZH5-W00 1920×1200`，并新增 `C5e 紧凑 (960×600 @ 2.0x)` 档位（同步至桌面 `红柳云-前端演示U盘包`）。
+
+## 前后端整合（2026-12-24 晚，整合目录 红柳云-整合版）
+- 未改动 GitHub；在本地新建整合目录，以 `feat/frontend-redesign` 为基线合入 `main` 全部后端模块，排除 `.venv`、`__pycache__`、`demo-data` 等运行产物。
+- 天气改为服务端同源代理：新增 `weather.py`（`GET /api/weather`，Open-Meteo，30 分钟缓存、60 秒失败冷却、刷新失败返回旧数据、不可用 503），`web/weather.js` 改请求 `/api/weather`。修复原浏览器直连外网被 CSP 拦截、页面始终走离线演示数据的问题。
+- 启动脚本：`start-web.cmd` 不再写死 `py -3.12`，改为探测 3.12/3.13/3.14/3/python（要求 ≥3.12）、校验已有 `.venv`、优先 `runtime\python.exe`；`start-web.command` 同步。解决“No suitable Python runtime found”。
+- 恢复 `go:create/survey` 入口（首页快捷项 + 工具页）：feat 改版曾按“合并入口”删掉，但手机验收用例、手机演示台和后端问卷能力仍依赖该入口。
+- 测试工具：新增 `tests/browser.py`（HLY_BROWSER → chromium/Edge/Chrome）；视频用例临时目录改到项目 `.tmp/`（本机系统 TEMP 对 FFmpeg 不可写）；新增 `tests/test_weather.py`。
+- 验收（Python 3.14.7 + Edge）：`unittest discover` 39 个用例全部通过；`tests/desktop.py`、`tests/phone.py` 通过；`/api/weather` 实测 200 并返回实时数据，页面天气条/7 天预报正常且无 CSP 报错。
+- 新增文档：`INTEGRATION.md`（整合与验收报告）、`PACKAGING.md`（环境变量、最小前置条件、exe/apk 打包路线，本次未打包）。
+
+## 整合修订（2026-12-24 深夜）
+- **创建入口合并**：首页快捷项与工具页只保留一个「发布填报/问卷」按钮，统一走 `go:create/form`；移除单独的“创建问卷”按钮，新建表单标题改为“发布填报/问卷”。后端 `form`/`survey` 类型和旧问卷数据的展示、明细、统计保持兼容；`tests/phone.py` 改为走合并入口创建问卷。此前“恢复 `go:create/survey` 入口”的条目被本次取代。
+- **恢复灰色水墨山背景**：用 `main` 分支的 `web/mountains-light.png`、`web/mountains-dark.png` 覆盖 feat 的酒红色版本（其余主题图未动）。
+- **天气支持设备定位与直连兜底**：
+  - `weather.py` 的 `GET /api/weather` 支持 `?lat=&lon=`，按坐标缓存（最多 32 个位置，30 分钟成功缓存、60 秒失败冷却、刷新失败返回旧数据、完全不可用 503）；`HLY_WEATHER_LAT`/`HLY_WEATHER_LON` 仅作无定位时的默认坐标。
+  - `web/weather.js` 优先读取 `localStorage` 缓存，其次浏览器定位（`navigator.geolocation`，超时/拒绝回退上海金山），先请求同源 `/api/weather?lat=&lon=`，失败后直连 `https://api.open-meteo.com/v1/forecast`，仍失败用离线演示数据；页面位置标注“当前位置”或“上海金山”。
+  - `main.py` CSP 增加 `connect-src 'self' https://api.open-meteo.com`。
+- **测试与验收**：`tests/test_weather.py` 扩为 7 个用例；`unittest discover` 42 个用例全部通过；`tests/desktop.py`、`tests/phone.py` 通过；Edge 实测定位授权（北京）显示当前位置实时天气、弹窗 7 天预报正常、工具页只有一个“发布填报/问卷”按钮且无页面报错；拦截 `/api/weather` 后直连 Open-Meteo 模拟响应成功。
+- **版本**：本版标记为 v1.4（`main.py` 服务版本、关于页徽章、天气请求 UA、`CHANGELOG.md` 新增 v1.4 条目）。

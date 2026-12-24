@@ -18,6 +18,7 @@ import publishing
 import push
 import scheduled
 import spreadsheets
+import weather
 from db import connect, init
 from storage import Storage
 
@@ -56,7 +57,7 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
     app = FastAPI(
         lifespan=lifespan,
         title="红柳云",
-        version="1.3",
+        version="1.4",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -102,7 +103,8 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
         res.headers["X-Content-Type-Options"] = "nosniff"
         res.headers["Referrer-Policy"] = "no-referrer"
         res.headers["Content-Security-Policy"] = (
-            "default-src 'self'; object-src 'none'; base-uri 'none'; "
+            "default-src 'self'; connect-src 'self' https://api.open-meteo.com; "
+            "object-src 'none'; base-uri 'none'; "
             "form-action 'self'; frame-ancestors 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
         )
         res.headers["Cache-Control"] = (
@@ -117,6 +119,7 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
     app.include_router(media.router)
     app.include_router(live.router)
     app.include_router(push.router)
+    app.include_router(weather.router)
 
     @app.get("/api/config")
     def config():

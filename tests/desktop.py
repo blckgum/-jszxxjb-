@@ -1,10 +1,13 @@
 """Desktop browser smoke test. Use only against the loopback demo."""
 
 import os
-import shutil
+import sys
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from browser import find_browser
 
 URL = "http://127.0.0.1:3000"
 
@@ -76,7 +79,7 @@ def inspect_desktop(page):
 
 if __name__ == "__main__":
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        browser = pw.chromium.launch(executable_path=find_browser())
         try:
             inspect_desktop(browser.new_page(viewport={"width": 1440, "height": 1000}))
         finally:

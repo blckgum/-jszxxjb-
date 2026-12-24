@@ -1499,6 +1499,7 @@ function getWeatherSummary(data) {
     label,
     kind,
     advice,
+    place: data.location || "上海金山",
     isFallback: Boolean(data.isFallback),
   };
 }
@@ -1534,7 +1535,7 @@ function heroWeatherRailHtml() {
   }
   return `<button type="button" class="hero-weather-rail" data-action="open-weather" aria-label="查看一周天气与穿衣详情">
     <span class="hw-top">${weatherSvg(s.kind)}<b>${s.temp}°</b></span>
-    <span class="hw-cond">${esc(s.label)} · 金山</span>
+    <span class="hw-cond">${esc(s.label)} · ${esc(s.place === "上海金山" ? "金山" : s.place)}</span>
     <span class="hw-range">${s.tmin}° / ${s.tmax}°</span>
     <span class="hw-lines" aria-hidden="true"><i></i><i></i><i></i></span>
     <span class="hw-link">一周天气 ›</span>
@@ -1544,7 +1545,7 @@ function heroWeatherRailHtml() {
 function heroAdviceHtml() {
   const s = getWeatherSummary(weatherState);
   if (!s) {
-    return `<div class="hero-advice-box"><span class="ha-label">穿衣建议</span><span class="ha-text">正在获取上海金山实时天气与穿衣建议…</span></div>`;
+    return `<div class="hero-advice-box"><span class="ha-label">穿衣建议</span><span class="ha-text">正在获取实时天气与穿衣建议…</span></div>`;
   }
   return `<div class="hero-advice-box">
     <span class="ha-label">穿衣建议</span>
@@ -1612,7 +1613,7 @@ function openWeatherDialog() {
     dlg.innerHTML = `<div class="stack wd-inner">
       <div class="flex">
         <div class="wd-head-copy">
-          <b>上海金山 · 一周天气</b>
+          <b>${esc(data?.location || "上海金山")} · 一周天气</b>
           <small class="muted">${s?.isFallback ? "离线演示示例数据" : "实时来源：Open-Meteo 免费气象接口"}</small>
         </div>
         <div class="space"></div>
@@ -1808,7 +1809,7 @@ async function home(rev) {
     const quickItems = [
       ["notice", "发布通知", "推送公告与附件", "create/notice", "megaphone"],
       ["news", "发布资讯", "图文动态与文件", "create/news", "news"],
-      ["form", "发布填报", "收集表、问卷与文件", "create/form", "form"],
+      ["form", "发布填报/问卷", "收集表、问卷与文件", "create/form", "form"],
       ["feedback", "发布反馈", "定向通知或答复", "create/feedback", "feedback"],
       canManageAccounts
         ? ["accounts", "账号管理", "导入/重置/停用", "accounts", "accounts"]
@@ -1931,7 +1932,7 @@ function aboutView() {
             <div class="about-hero-titles">
               <div class="about-kicker">上海市金山中学 · 红柳云</div>
               <h1>学生智慧管理系统</h1>
-              <p class="about-version">v1.3</p>
+              <p class="about-version">v1.4</p>
             </div>
           </div>
           <p class="about-intro">本系统致力于通过数字化、信息化与智能化技术，构建高效、便捷、安全的学生综合管理平台。系统集学生信息管理、考勤记录、通知发布、活动管理及数据统计等功能于一体，优化日常管理流程，提升校园管理效率，推动学生管理工作的数字化转型。</p>
@@ -2040,7 +2041,7 @@ async function listing(page, filter, rev) {
   let controls = "";
   if (!student() && !full) {
     if (page === "tools") {
-      controls = `<div class="flex">${canPublish() ? btn("go:create/form", `${icon("plus")}发布填报`, "primary") : ""}${canModerate() ? btn("go:moderation", `${icon("shield")}信息管理`, "soft") : ""}</div>`;
+      controls = `<div class="flex">${canPublish() ? btn("go:create/form", `${icon("plus")}发布填报/问卷`, "primary") : ""}${canModerate() ? btn("go:moderation", `${icon("shield")}信息管理`, "soft") : ""}</div>`;
     } else if (canPublish() && page !== "feedback") {
       controls = btn("go:create/" + page, `${icon("plus")}发布${label[page]}`, "primary");
     } else if (canModerate() && page === "feedback") {
@@ -3034,7 +3035,11 @@ async function composer(kind, rev, editPost = null) {
   </form>`;
 
   shell(form ? "tools" : actualKind, body, {
-    title: editPost ? "编辑" + label[actualKind] : "发布" + label[actualKind],
+    title: editPost
+      ? "编辑" + label[actualKind]
+      : actualKind === "form"
+        ? "发布填报/问卷"
+        : "发布" + label[actualKind],
     back: editPost ? "detail/" + editPost.id + "/home" : "home",
   });
   if (form) {
