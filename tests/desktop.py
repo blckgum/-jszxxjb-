@@ -37,9 +37,9 @@ def inspect_desktop(page):
             "Python", "Open-Meteo", "FastAPI", "SQLite", "OpenAI", "Google"
         ])
         expect(page.locator(".hly-about img")).to_have_count(7)
-        page.wait_for_function(
-            "Array.from(document.querySelectorAll('.hly-about img')).every(i=>i.naturalWidth>0)"
-        )
+        for image in page.locator(".hly-about img").all():
+            expect(image).to_have_js_property("complete", True)
+            assert image.evaluate("img => img.naturalWidth > 0")
         expect(page.get_by_text("返回登录", exact=True)).to_have_count(0)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
