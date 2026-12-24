@@ -101,8 +101,13 @@ class Changes:
 @contextmanager
 def changing(db, request):
     """Only inbox deliveries get device notifications. Read receipts just update dashboards."""
+    with deliver(db, request.app.state) as events:
+        yield events
+
+
+@contextmanager
+def deliver(db, state):
     events = Changes()
-    state = request.app.state
     with write(db):
         yield events
         if events.inbox and state.ntfy:

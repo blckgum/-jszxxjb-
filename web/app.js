@@ -433,6 +433,7 @@ const label = {
   form: "填报",
   accounts: "账号管理",
   posts: "发布记录",
+  scheduled: "定时发布",
   messages: "学生反馈",
   todo: "我的待办",
   profile: "个人中心",
@@ -531,17 +532,17 @@ function fileExtLabel(name, mime) {
 }
 
 function guessMime(file) {
-  if (file.type) return file.type;
   const ext = String(file.name || "").split(".").pop().toLowerCase();
+  if (ext === "pdf") return "application/pdf";
+  if (ext === "csv") return "text/csv";
+  if (file.type && file.type !== "application/octet-stream") return file.type;
   const map = {
     jpg: "image/jpeg",
     jpeg: "image/jpeg",
     png: "image/png",
     webp: "image/webp",
     mp4: "video/mp4",
-    pdf: "application/pdf",
     txt: "text/plain",
-    csv: "text/csv",
     doc: "application/msword",
     docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     xls: "application/vnd.ms-excel",
@@ -596,11 +597,11 @@ function toBeijingInputValue(ts) {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
 
-function parseBeijingDeadline(raw) {
+function parseBeijingDeadline(raw, label = "截止时间") {
   const s = String(raw || "").trim();
   if (!s) return null;
   const m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/);
-  if (!m) throw Error("截止时间格式有误");
+  if (!m) throw Error(`${label}格式有误`);
   const [, yy, mo, dd, hh, mi, ss] = m;
   const y = Number(yy),
     month = Number(mo),
@@ -609,11 +610,11 @@ function parseBeijingDeadline(raw) {
     minute = Number(mi),
     second = Number(ss || "0");
   if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
-    throw Error("截止时间日期或时间无效");
+    throw Error(`${label}日期或时间无效`);
   }
   const iso = `${yy}-${mo}-${dd}T${hh}:${mi}:${ss || "00"}+08:00`;
   const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) throw Error("截止时间格式有误");
+  if (!Number.isFinite(ms)) throw Error(`${label}格式有误`);
   const check = new Date(ms + 28800000);
   if (
     check.getUTCFullYear() !== y ||
@@ -1662,6 +1663,10 @@ async function listing(page, filter, rev) {
     controls = btn("go:write", `${icon("plus")}提交反馈`, "primary");
   }
 
+  if (page === "posts" && !student()) {
+    controls = btn("go:scheduled", "定时发布记录", "soft");
+  }
+
   let tabs = [];
   if (page === "feedback") {
     tabs = student()
@@ -1742,6 +1747,27 @@ async function listing(page, filter, rev) {
   };
 }
 
+async function scheduledView(rev) {
+  const data = await api("scheduled-posts");
+  if (rev !== revision) return;
+  const rows = data.map((item) => `
+    <section class="card stack">
+      <h2>${esc(item.title)}</h2>
+      <small class="muted">${esc(label[item.kind])} · ${date(item.due, true)}</small>
+      <div class="flex">
+        <span class="state">${item.post ? "已发布" : item.error ? "发布失败" : "待发布"}</span>
+        ${item.post
+          ? btn("go:detail/" + item.post + "/scheduled", "查看详情", "soft")
+          : btn("cancel-schedule:" + item.id, item.error ? "移除记录" : "取消定时发布", "soft")}
+      </div>
+      ${item.error ? `<p class="red">${esc(item.error)}</p>` : ""}
+    </section>`).join("");
+  shell("posts", `<div class="stack">${rows || '<p class="card muted">暂无定时发布记录</p>'}</div>`, {
+    title: "定时发布记录",
+    back: "posts",
+  });
+}
+
 /* ---------------- ⑤ 详情页 (含附件下载、问卷统计与 CSV 导出) ---------------- */
 function questionHtml(q, i, answers) {
   const name = "q" + i,
@@ -1800,15 +1826,18 @@ function renderMediaAttachments(media) {
     ? `<div class="file-cards">
         ${docs
           .map(
-            (f, idx) =>
-              `<a class="file-card" href="/api/media/${esc(f.id)}" target="_blank" rel="noopener" download>
+            (f, idx) => {
+              const href = "/api/media/" + encodeURIComponent(f.id);
+              const pdf = f.type === "application/pdf";
+              return `<a class="file-card" href="${href}" ${pdf ? `data-action="preview-pdf:${href}"` : "download"}>
                 <span class="file-ext">${fileExtLabel("", f.type)}</span>
                 <span class="file-info">
                   <b>附件文件 ${idx + 1}</b>
-                  <small>${esc(f.type || "下载文件")}</small>
+                  <small>${pdf ? "全屏预览 PDF" : esc(f.type || "下载文件")}</small>
                 </span>
-                ${icon("download")}
-              </a>`,
+                ${icon(pdf ? "file" : "download")}
+              </a>`;
+            },
           )
           .join("")}
       </div>`
@@ -2185,6 +2214,9 @@ async function detail(id, back, rev) {
             ? `<details><summary>展开查看题目</summary>${p.questions.map((q, i) => `<p class="block"><b>${i + 1}. ${esc(q.label)}</b> ${q.required ? '<span class="red">*</span>' : ""}</p><small class="muted">${esc(q.options.join(" / "))}</small>`).join("")}</details>`
             : ""
         }
+        <div class="flex">
+          ${btn("xlsx:posts/" + p.id + "/results.xlsx", `${icon("download")}导出完整 Excel`, "soft")}
+        </div>
         <div id="summary-charts"></div>
         <div id="result-filter-bar"></div>
         <div id="results"></div>
@@ -2359,14 +2391,7 @@ function renderStagedFiles() {
     box.innerHTML = "";
     return;
   }
-  const hasDoc = stagedFiles.some(
-    (s) => !["image/jpeg", "image/png", "image/webp", "video/mp4"].includes(guessMime(s.file)),
-  );
-  box.innerHTML =
-    (hasDoc
-      ? `<div class="staged-warn">提示：前端已接好文档类附件选择与展示接口；当前后端 <code>media.py</code> 仅放行 JPG / PNG / WebP / MP4，若发布被拒 (415) 需后端放宽白名单。</div>`
-      : "") +
-    stagedFiles
+  box.innerHTML = stagedFiles
       .map(
         (s, i) => `<div class="staged-item">
           ${
@@ -2447,11 +2472,12 @@ function addFilesToStage(fileList) {
     );
     if (dup) continue;
     const mime = guessMime(file);
+    if (!["image/jpeg", "image/png", "image/webp", "video/mp4", "application/pdf", "text/plain", "text/csv"].includes(mime)) {
+      toast(`不支持「${file.name}」的附件格式`);
+      continue;
+    }
     const limit = mime === "video/mp4" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
-    if (
-      ["image/jpeg", "image/png", "image/webp", "video/mp4"].includes(mime) &&
-      file.size > limit
-    ) {
+    if (file.size > limit) {
       toast(
         `「${file.name}」超过 ${mime === "video/mp4" ? "50 MB" : "10 MB"} 限制`,
       );
@@ -2486,6 +2512,7 @@ function capturePublishDraft(form) {
     subtitle: form.elements.subtitle?.value || "",
     body: form.elements.body?.value || "",
     deadline: form.elements.deadline?.value || "",
+    publishAt: form.elements.publish_at?.value || "",
     mode: $("#mode")?.value || "all",
     grade: $("#grade")?.value || "",
     room: $("#room")?.value || "",
@@ -2503,6 +2530,7 @@ function applyPublishDraft(form, data) {
   if (data.deadline && form.elements.deadline) {
     form.elements.deadline.value = data.deadline;
   }
+  if (data.publishAt && form.elements.publish_at) form.elements.publish_at.value = data.publishAt;
   if (Array.isArray(data.questions) && data.questions.length && $("#questions")) {
     $("#questions").innerHTML = "";
     data.questions.forEach((qd) => {
@@ -2551,10 +2579,10 @@ async function composer(kind, rev, editPost = null) {
         <span style="font-size:13px;font-weight:600;color:var(--text-secondary);">文件与媒体附件（最多 9 个）</span>
         ${editPost ? `<div id="existing-media" class="staged-files"></div>` : ""}
         <div class="dropzone" id="dropzone">
-          <input name="files" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip">
+          <input name="files" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,.pdf,.txt,.csv">
           <div class="dropzone-icon">${icon("upload")}</div>
           <b>${editPost ? "点击追加或拖拽新文件到此处" : "点击选择或拖拽文件到此处"}</b>
-          <small>支持图片（JPG/PNG/WebP ≤10MB）、MP4 视频（≤50MB）及常见文档接口（PDF/Word/Excel/PPT/CSV/TXT/ZIP）。上传走 <code>POST /api/media</code>。</small>
+          <small>支持 JPG、PNG、WebP、PDF、TXT、CSV（≤10 MiB）以及 MP4 视频（≤50 MiB）。</small>
         </div>
         <div id="staged-files" class="staged-files"></div>
         <div id="upload-progress" hidden></div>
@@ -2595,6 +2623,7 @@ async function composer(kind, rev, editPost = null) {
              </div>
              <input type="hidden" id="mode" value="${publishScope() === "all" || me.grade ? "all" : publishScope()}">
              <div id="range" class="stack"></div>
+             <label>定时发布时间（北京时间，选填）<input type="datetime-local" name="publish_at"></label>
              <div class="flex" style="justify-content:space-between;">
                <p id="count" class="red"></p>
                <button type="submit" class="primary">确认发布</button>
@@ -2812,11 +2841,20 @@ async function publish(form, data) {
     throw Error("截止时间需晚于当前北京时间");
   }
 
+  const publishAt = isEdit ? null : parseBeijingDeadline(data.publish_at, "发布时间");
+  if (publishAt !== null && publishAt <= Math.floor(Date.now() / 1000)) {
+    throw Error("发布时间需晚于当前北京时间");
+  }
+  if (publishAt !== null && deadline !== null && deadline <= publishAt) {
+    throw Error("截止时间需晚于定时发布时间");
+  }
   let a = null;
   if (!isEdit) {
     a = audience();
     const { total } = await api("audience", a);
-    if (!confirm("确认向 " + total + " 名学生发布？")) return;
+    if (!confirm(publishAt
+      ? `确认于 ${date(publishAt, true)} 定时发布？预计发送给 ${total} 名学生。`
+      : "确认向 " + total + " 名学生发布？")) return;
   }
   const media = [];
   const prog = $("#upload-progress");
@@ -2838,7 +2876,7 @@ async function publish(form, data) {
       } catch (err) {
         if (err.status === 415) {
           throw Error(
-            `后端暂不支持「${file.name}」格式 (415)；当前 media.py 仅允许 JPG/PNG/WebP/MP4，请后端补充文档白名单`,
+            `不支持「${file.name}」的格式，请核对附件类型`,
           );
         }
         throw err;
@@ -2863,7 +2901,8 @@ async function publish(form, data) {
       goBack("detail/" + editId + "/home");
       return;
     }
-    const result = await api("posts", {
+    const result = await api(publishAt ? "scheduled-posts" : "posts", {
+      ...(publishAt ? { publish_at: publishAt } : {}),
       kind,
       title,
       subtitle: String(data.subtitle || "").trim(),
@@ -2876,8 +2915,8 @@ async function publish(form, data) {
     if (prog) prog.hidden = true;
     stagedFiles = [];
     clearDraft("create:" + kind);
-    toast("已发布给 " + result.total + " 人");
-    go("home");
+    toast(publishAt ? "已安排定时发布" : "已发布给 " + result.total + " 人");
+    go(publishAt ? "scheduled" : "home");
   } catch (e) {
     if (prog) prog.hidden = true;
     await Promise.allSettled(
@@ -2938,6 +2977,52 @@ function exportResultsCsv() {
   }
 }
 
+let importPreview = null;
+
+function importText(file) {
+  if (importPreview?.file === file) return importPreview.text;
+  const text = readImportFile(file);
+  importPreview = { file, text };
+  text.catch(() => {
+    if (importPreview?.text === text) importPreview = null;
+  });
+  return text;
+}
+
+async function readImportFile(file) {
+  if (!file?.size) throw Error("请选择非空的 CSV 或 XLSX 文件");
+  if (/\.xlsx$/i.test(file.name)) {
+    if (file.size > 1048576) throw Error("XLSX 超过 1 MiB，请分批导入");
+    const response = await fetch("/api/accounts/xlsx/preview", {
+      method: "POST",
+      headers: { "X-HLY": "1", "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+      body: file,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(data.detail || "无法读取 Excel 名单");
+    return data.csv;
+  }
+  if (!/\.csv$/i.test(file.name)) throw Error("请选择 CSV 或 XLSX 文件");
+  if (file.size > 100000) throw Error("CSV 超过 100 KB，请分批导入");
+  return file.text();
+}
+
+async function downloadXlsx(path) {
+  const response = await fetch("/api/" + path);
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw Error(data.detail || "Excel 导出失败");
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = response.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] || "红柳云.xlsx";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
 function parseCsvLine(line) {
   const out = [];
   let cur = "",
@@ -2976,13 +3061,12 @@ function previewCsvImport(text) {
   const clean = String(text || "").replace(/^\uFEFF/, "");
   const rawLines = clean.split(/\r?\n/);
   const head = parseCsvLine(rawLines[0] || "").map((s) => s.trim());
-  const expected = ["账号", "姓名", "角色", "年级", "班级", "可管理学生账号"];
-  const headerOk =
-    head.length === expected.length &&
-    expected.every((v, i) => head[i] === v);
+  const expected = [...header.split(","), "职务", "头像"];
+  const headerOk = head.length >= 6 && head.length <= 8 &&
+    head.every((v, i) => v === expected[i]);
   if (!headerOk) {
     csvPreviewErrors = 1;
-    box.innerHTML = `<div class="staged-warn">表头不匹配：请严格使用六列表头「${expected.join(",")}」</div>`;
+    box.innerHTML = `<div class="staged-warn">表头不匹配，请下载账号导入模板</div>`;
     return;
   }
   const seen = new Set();
@@ -2991,11 +3075,10 @@ function previewCsvImport(text) {
     if (!rawLines[i].trim()) continue;
     const cols = parseCsvLine(rawLines[i]);
     const errs = [];
-    if (cols.length !== 6) {
-      errs.push("需要 6 列");
-    }
-    const [username = "", name = "", roleText = "", grade = "", room = "", grant = ""] =
+    if (cols.length !== head.length) errs.push("列数与表头不符");
+    const [username = "", name = "", rawRole = "", grade = "", room = "", grant = ""] =
       cols.map((s) => s.trim());
+    const roleText = rawRole === "新疆籍学生" ? "学生" : rawRole;
     if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{2,39}$/.test(username)) {
       errs.push("账号需为 3–40 位字母/数字/._-");
     } else if (seen.has(username.toLowerCase())) {
@@ -3193,7 +3276,7 @@ async function accountView(rev) {
     <section class="card stack">
       <div class="tabs">
         ${btn("acc-tab:create", "单个创建 / 编辑", accTab === "create" ? "active" : "")}
-        ${btn("acc-tab:import", "CSV 批量导入", accTab === "import" ? "active" : "")}
+        ${btn("acc-tab:import", "CSV / Excel 批量导入", accTab === "import" ? "active" : "")}
       </div>
 
       <form id="acc-form" class="stack" ${accTab === "create" ? "" : "hidden"}>
@@ -3258,10 +3341,13 @@ async function accountView(rev) {
 
       <div id="acc-import-pane" class="stack" ${accTab === "import" ? "" : "hidden"}>
         <h2>批量导入账号</h2>
-        <p class="muted">UTF-8 CSV，每批最多 100 人。选择文件后自动在前端预检并标出错误行。${isAdm ? "教师年级留空表示全校权限。" : "仅可导入范围内学生。"}</p>
-        ${btn("template", `${icon("download")}下载 CSV 模板`, "soft")}
+        <p class="muted">支持 UTF-8 CSV 和 Excel（.xlsx），每批最多 100 人。${isAdm ? "教师年级留空表示全校权限。" : "仅可导入范围内学生。"}</p>
+        <div class="flex">
+          ${btn("template", `${icon("download")}下载 CSV 模板`, "soft")}
+          ${btn("xlsx:accounts/xlsx/template", `${icon("download")}下载 Excel 模板`, "soft")}
+        </div>
         <form id="import" class="stack">
-          <label>选择 CSV 文件<input name="file" type="file" accept=".csv,text/csv,text/plain" required></label>
+          <label>选择名单文件<input name="file" type="file" accept=".csv,.xlsx,text/csv,text/plain" required></label>
           <div id="csv-preview"></div>
           <button type="submit" class="primary">导入账号</button>
         </form>
@@ -3271,6 +3357,7 @@ async function accountView(rev) {
     <section class="card stack">
       <div class="flex" style="justify-content:space-between;">
         <h2>账号名录</h2>
+        ${btn("xlsx:accounts/xlsx/export", `${icon("download")}导出管理范围内的 Excel 名录`, "soft")}
         <small id="selected" class="muted">已选 0 人</small>
       </div>
       <input id="find" placeholder="搜索姓名或账号">
@@ -3517,6 +3604,8 @@ async function batch(action) {
 /* ---------------- 路由 ---------------- */
 async function render() {
   closeLightbox();
+  $("#pdf-preview")?.close();
+  importPreview = null;
   const rev = ++revision;
   credentials = [];
   const route = location.hash.slice(1) || (me ? "home" : "login");
@@ -3554,6 +3643,7 @@ async function render() {
   if (!me) return loginView();
   if (me.must_change || page === "password") return passwordView();
   if (page === "profile") return profile();
+  if (page === "scheduled" && !student()) return scheduledView(rev);
   if (page === "accounts" && canManage()) return accountView(rev);
   if (page === "moderation" && canModerate()) return moderationView(rev);
   if (
@@ -3666,6 +3756,19 @@ async function action(el) {
     return;
   }
   if (key === "zoom") return openLightbox(value, el);
+  if (key === "preview-pdf") {
+    const rev = revision;
+    const { openPdfPreview } = await import("/static/pdf-preview.mjs");
+    if (rev === revision && !$("#pdf-preview")?.open) return openPdfPreview(value);
+    return;
+  }
+  if (key === "xlsx") return downloadXlsx(value);
+  if (key === "cancel-schedule") {
+    if (!confirm("移除这条定时发布记录？")) return;
+    await api("scheduled-posts/" + value, null, "DELETE");
+    await render();
+    return;
+  }
   if (key === "go") return go(value);
   if (key === "close-about") return history.back();
   if (key === "back") return goBack(value);
@@ -4090,10 +4193,7 @@ async function submit(form, opts = {}) {
     return;
   }
   if (form.id === "import") {
-    if (!data.file || data.file.size === 0) throw Error("请选择非空的 CSV 文件");
-    if (data.file.size > 100000) throw Error("文件过大，请分批导入");
-    const csv = await data.file.text();
-    if (csv.length > 100000) throw Error("文件内容过长，请分批导入");
+    const csv = await importText(form.elements.file.files[0]);
     previewCsvImport(csv);
     if (csvPreviewErrors > 0) {
       throw Error(`CSV 预检发现 ${csvPreviewErrors} 处错误，请按上方表格修正后再导入`);
@@ -4118,7 +4218,9 @@ async function busy(button, fn) {
 
 root.addEventListener("click", (e) => {
   const el = e.target.closest("[data-action]");
-  if (el) busy(el, () => action(el));
+  if (!el) return;
+  if (el.matches("a[data-action]")) e.preventDefault();
+  busy(el, () => action(el));
 });
 
 root.addEventListener("submit", (e) => {
@@ -4135,19 +4237,21 @@ root.addEventListener("change", async (e) => {
       el.value = "";
     }
     if (el.name === "file" && el.closest("#import")) {
+      importPreview = null;
       const file = el.files && el.files[0];
       if (!file) {
         if ($("#csv-preview")) $("#csv-preview").innerHTML = "";
         csvPreviewRows = null;
         csvPreviewErrors = 0;
-      } else if (file.size > 100000) {
-        csvPreviewErrors = 1;
-        if ($("#csv-preview")) {
-          $("#csv-preview").innerHTML = `<div class="staged-warn">文件超过 100 KB，请拆分后分批导入（每批最多 100 人）</div>`;
-        }
       } else {
-        const text = await file.text();
-        previewCsvImport(text);
+        const preview = $("#csv-preview");
+        preview.textContent = "正在检查名单…";
+        try {
+          const text = await importText(file);
+          if (el.isConnected && el.files[0] === file) previewCsvImport(text);
+        } catch (error) {
+          if (el.isConnected && el.files[0] === file) preview.textContent = error.message;
+        }
       }
     }
     if (el.closest("#answer")) {

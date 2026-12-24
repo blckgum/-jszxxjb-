@@ -161,7 +161,7 @@ def cleanup(db, storage, ident):
 def discard(ident: str, request: Request, me: Publisher, db: DB):
     with write(db):
         row = db.execute(
-            "DELETE FROM media WHERE id=? AND owner=? AND post IS NULL RETURNING id,backend,poster",
+            "DELETE FROM media WHERE id=? AND owner=? AND post IS NULL AND id NOT IN (SELECT media FROM scheduled_media) RETURNING id,backend,poster",
             (ident, me["id"]),
         ).fetchone()
         check(row, "未找到可删除的附件", 404)
@@ -200,7 +200,7 @@ def poster(ident: str, request: Request, me: User, db: DB):
 def prune(db, storage):
     with write(db):
         old = db.execute(
-            "DELETE FROM media WHERE post IS NULL AND created<? RETURNING id,backend,poster",
+            "DELETE FROM media WHERE post IS NULL AND created<? AND id NOT IN (SELECT media FROM scheduled_media) RETURNING id,backend,poster",
             (now() - 86400,),
         ).fetchall()
         db.executemany("INSERT INTO media_cleanup VALUES(?,?,?)", old)

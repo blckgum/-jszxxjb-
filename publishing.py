@@ -207,7 +207,7 @@ def count(payload: Audience, db: DB, me: Publisher):
     return {"total": len(recipients(db, me, payload))}
 
 
-def publish(db, me, p, events=None, allow_reply=False):
+def validate_audience(db, me, p, allow_reply=False):
     if p.public:
         check(
             p.kind == "news"
@@ -217,7 +217,11 @@ def publish(db, me, p, events=None, allow_reply=False):
             and not me["room"],
             "只有全校范围的资讯可单独开放给游客",
         )
-    ids = recipients(db, me, p.audience, allow_reply=allow_reply)
+    return recipients(db, me, p.audience, allow_reply=allow_reply)
+
+
+def publish(db, me, p, events=None, allow_reply=False):
+    ids = validate_audience(db, me, p, allow_reply=allow_reply)
     scope_label = {
         "all": {
             "all": "全体学生",
@@ -251,7 +255,7 @@ def publish(db, me, p, events=None, allow_reply=False):
     )
     for item in p.media:
         linked = db.execute(
-            "UPDATE media SET post=? WHERE owner=? AND id=? AND post IS NULL",
+            "UPDATE media SET post=? WHERE owner=? AND id=? AND post IS NULL AND id NOT IN (SELECT media FROM scheduled_media)",
             (pid, me["id"], item),
         )
         check(linked.rowcount, "附件无效或已使用", 422)
@@ -739,7 +743,7 @@ def edit(pid: ID, payload: ArticleEdit, request: Request, db: DB, me: Publisher)
         detach(db, pid, payload.remove_media)
         for ident in payload.add_media:
             linked = db.execute(
-                "UPDATE media SET post=? WHERE id=? AND owner=? AND post IS NULL",
+                "UPDATE media SET post=? WHERE id=? AND owner=? AND post IS NULL AND id NOT IN (SELECT media FROM scheduled_media)",
                 (pid, ident, me["id"]),
             )
             check(linked.rowcount, "附件无效或已使用", 422)

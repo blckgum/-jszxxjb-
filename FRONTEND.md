@@ -34,4 +34,10 @@
 
 一次最多 100 个账号，整批替换职务。可选班长、主席、副主席、部长、副部长。空数组清空，单项自动选中，多项保留仍有效的原选择，否则等待学生通过 POST /api/me/duty 选择。混入非学生或越权账号时整批撤销。权限和密码不变。成功后刷新名单。
 
-附件上传沿用 POST /api/media 原始字节，新增 application/pdf、text/plain、text/csv（文本 UTF-8），每个最多 10 MiB。前端待接全屏弹窗，使用原有鉴权地址和 Range，文本仅按纯文本渲染，关闭恢复原页面。Office 文档请先转 PDF。格式检查不能代替恶意文件扫描。
+附件上传沿用 POST /api/media 原始字节，支持 application/pdf、text/plain、text/csv（文本 UTF-8），每个最多 10 MiB。PDF 使用同源 PDF.js 分页预览和 Range，文本和 CSV 直接下载。Office 文档可先转 PDF。格式检查不能代替恶意文件扫描。
+
+## 定时发布和 Excel
+
+- `POST /api/scheduled-posts` 使用普通发布请求加上 `publish_at`（Unix 秒）。`GET /api/scheduled-posts` 列出本人任务，`DELETE /api/scheduled-posts/{id}` 可取消待发布任务或移除失败记录。
+- `POST /api/accounts/xlsx/preview` 读取 XLSX 原始字节，返回标准 CSV 文本供预检。实际导入仍由 `POST /api/accounts/import` 校验并创建账号。
+- `GET /api/accounts/xlsx/template` 下载空模板，`GET /api/accounts/xlsx/export` 下载当前管理范围的学生与教师名录。收件结果使用 `GET /api/posts/{id}/results.xlsx`，沿用详情页的查看汇总权限。

@@ -16,6 +16,8 @@ import live
 import media
 import publishing
 import push
+import scheduled
+import spreadsheets
 from db import connect, init
 from storage import Storage
 
@@ -42,9 +44,11 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
     @asynccontextmanager
     async def lifespan(app):
         worker = asyncio.create_task(ntfy.worker(root)) if ntfy else None
+        scheduler = scheduled.start(app.state)
         try:
             yield
         finally:
+            scheduler.shutdown(wait=False)
             if worker:
                 worker.cancel()
                 await asyncio.gather(worker, return_exceptions=True)
@@ -107,6 +111,8 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
 
     app.include_router(accounts.router)
     app.include_router(publishing.router)
+    app.include_router(scheduled.router)
+    app.include_router(spreadsheets.router)
     app.include_router(media.router)
     app.include_router(live.router)
     app.include_router(push.router)

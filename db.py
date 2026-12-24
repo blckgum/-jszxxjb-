@@ -54,6 +54,18 @@ CREATE TABLE IF NOT EXISTS media_cleanup(
  id TEXT PRIMARY KEY, backend TEXT NOT NULL, poster INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS attachments ON media(post);
+CREATE TABLE IF NOT EXISTS scheduled_posts(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, author INTEGER NOT NULL REFERENCES users,
+ due INTEGER NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL,
+ post INTEGER REFERENCES posts, error TEXT
+);
+CREATE INDEX IF NOT EXISTS scheduled_due ON scheduled_posts(due,id) WHERE post IS NULL AND error IS NULL;
+CREATE INDEX IF NOT EXISTS scheduled_author ON scheduled_posts(author,id DESC);
+CREATE TABLE IF NOT EXISTS scheduled_media(
+ media TEXT PRIMARY KEY REFERENCES media(id),
+ schedule INTEGER NOT NULL REFERENCES scheduled_posts(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS scheduled_media_job ON scheduled_media(schedule);
 CREATE TABLE IF NOT EXISTS push_subscriptions(
  uid INTEGER PRIMARY KEY REFERENCES users, topic TEXT UNIQUE NOT NULL
 );

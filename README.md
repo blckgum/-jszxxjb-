@@ -86,4 +86,4 @@ python tests/desktop.py
 
 可选联调用 `python tests/services.py` 启动只绑定本机的临时 MinIO 和 ntfy 测试容器，需要 Docker 及脚本指定的镜像。测试镜像仅用于开发。
 
-ECharts 插件已打包到 `assets/dist/`，浏览器无需访问互联网。重建 Apache ECharts 精简包需要 Node.js，在项目根目录运行 `npm ci --prefix assets` 和 `npm run build --prefix assets`。第三方许可随文件保存在同目录下。
+ECharts 和 PDF.js 已打包到 `assets/dist/`。重建资源时使用 Node.js 22.13 或更高的受支持版本，在项目根目录先运行 `npm ci --prefix assets`，再分别运行 `npm run build --prefix assets` 和 `npm run build:pdf --prefix assets`。第三方许可随资源分发。
