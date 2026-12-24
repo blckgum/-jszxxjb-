@@ -86,6 +86,95 @@ class Extensions(unittest.TestCase):
                 1,
             )
 
+        path = f"/api/posts/{job['post']}"
+        teacher.patch(path, json={"title": "新标题", "revision": 1}).raise_for_status()
+        jobs = teacher.get("/api/scheduled-posts").json()
+        self.assertEqual(next(j for j in jobs if j["id"] == ident)["title"], "新标题")
+        self.assertEqual(teacher.delete(path + "?revision=1").status_code, 409)
+        teacher.delete(path + "?revision=2").raise_for_status()
+        self.assertFalse(
+            any(j["id"] == ident for j in teacher.get("/api/scheduled-posts").json())
+        )
+
+    def test_form_submission_matches_displayed_revision(self):
+        teacher = self.login("teacher")
+        student = self.login("student")
+        uid = student.get("/api/me").json()["id"]
+        question = {
+            "type": "single",
+            "label": "参加篮球社吗？",
+            "options": ["是", "否"],
+        }
+        post = teacher.post(
+            "/api/posts",
+            json={
+                "title": "社团问卷",
+                "kind": "survey",
+                "audience": {"mode": "students", "ids": [uid]},
+                "questions": [question],
+            },
+        )
+        post.raise_for_status()
+        path = f"/api/posts/{post.json()['id']}"
+        before = student.get(path).json()["revision"]
+        teacher.patch(
+            path,
+            json={
+                "title": "社团问卷",
+                "revision": before,
+                "questions": [{**question, "label": "参加足球社吗？"}],
+            },
+        ).raise_for_status()
+        for stale in ({"revision": before}, {}):
+            result = student.post(path + "/submit", json={"answers": ["是"], **stale})
+            self.assertEqual(result.status_code, 409)
+        self.assertIsNone(teacher.get(path + "/results").json()[0]["answers"])
+        after = student.get(path).json()["revision"]
+        student.post(
+            path + "/submit", json={"answers": ["否"], "revision": after}
+        ).raise_for_status()
+        self.assertEqual(teacher.get(path + "/results").json()[0]["answers"], ["否"])
+
+    def test_rename_preserves_imported_titles(self):
+        admin = self.login("admin")
+        text = ",".join(HEADER + ["职务"]) + "\n"
+        text += "leader01,学生甲,学生,高一,1班,否,班长|副主席\n"
+        text += "office01,教师甲,教师,,,否,主任\n"
+        admin.post("/api/accounts/import", json={"csv": text}).raise_for_status()
+        for username in ("leader01", "office01"):
+            old = admin.get("/api/accounts", params={"q": username}).json()["items"][0]
+            updated = admin.patch(f"/api/accounts/{old['id']}", json={"name": "新姓名"})
+            updated.raise_for_status()
+            for key in ("titles", "department", "duty", "grade", "room", "perms"):
+                self.assertEqual(updated.json()[key], old[key])
+
+    def test_teacher_scope_must_have_matching_fields(self):
+        admin = self.login("admin")
+        base = {"role": "teacher", "username": "scope01", "name": "测试教师"}
+        for scope, grade in (("grade", ""), ("class", "高一")):
+            data = {
+                **base,
+                "grade": grade,
+                "perms": {"publish": True, "publish_scope": scope},
+            }
+            self.assertEqual(admin.post("/api/accounts", json=data).status_code, 422)
+        created = admin.post("/api/accounts", json={**base, "grade": "高一"})
+        created.raise_for_status()
+        user = created.json()["user"]
+        self.assertEqual(user["perms"]["publish_scope"], "grade")
+        path = f"/api/accounts/{user['id']}"
+        self.assertEqual(
+            admin.patch(path, json={"name": base["name"], "grade": ""}).status_code, 422
+        )
+        admin.patch(
+            path,
+            json={
+                "name": base["name"],
+                "grade": "",
+                "perms": {**user["perms"], "publish_scope": "all"},
+            },
+        ).raise_for_status()
+
     def test_xlsx_import_export_and_access_control(self):
         admin = self.login("admin")
         student = self.login("student")

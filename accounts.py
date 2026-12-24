@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from db import audit, check, connection, dump, matches, now, password_hash, write
 
@@ -359,6 +359,16 @@ class PermsInput(Input):
     moderate: bool = False
 
 
+def validate_publish_scope(role, grade, room, perms):
+    if role != "teacher" or not (perms["publish"] or perms["reply_feedback"]):
+        return
+    scope = perms["publish_scope"]
+    if scope in ("grade", "class"):
+        check(grade, "发布范围限制到年级或班级时，请填写年级", 422)
+    if scope == "class":
+        check(room, "发布范围为仅班级时，请填写班级", 422)
+
+
 class AccountCreate(Input):
     username: str = Field(min_length=3, max_length=40)
     name: str = Field(min_length=1, max_length=40)
@@ -400,16 +410,15 @@ class AccountUpdate(Input):
     titles: list[str] = Field(default_factory=list, max_length=10)
     perms: PermsInput | None = None
 
+    @field_validator("name", "grade", "room", "department")
+    @classmethod
+    def strip_text(cls, value):
+        return value.strip()
+
     @model_validator(mode="after")
     def clean_fields(self):
-        self.name = self.name.strip()
-        self.grade = self.grade.strip()
-        self.room = self.room.strip()
-        self.department = self.department.strip()
         if not self.name or not self.name.isprintable():
             raise ValueError("姓名无效")
-        if self.room and not self.grade:
-            raise ValueError("填写班级时需同时填写年级")
         if self.password and len(self.password.strip()) < 10:
             raise ValueError("新密码至少需要 10 位")
         return self
@@ -442,6 +451,7 @@ def create_account(payload: AccountCreate, db: DB, me: Manager):
         int(raw_perms.get("manage_accounts", False)),
     )
     raw_pwd = payload.password.strip()
+    validate_publish_scope(payload.role, payload.grade, payload.room, perms)
     temp_pwd = raw_pwd if raw_pwd else ("H" + secrets.token_urlsafe(12))
     must_change = 1
     with HASH_WORKERS:
@@ -486,6 +496,16 @@ def update_account(uid: ID, payload: AccountUpdate, db: DB, me: Manager):
     target(db, me, uid)
     existing = db.execute(f"SELECT {PUBLIC} FROM users WHERE id=?", (uid,)).fetchone()
     check(existing, "账号不存在", 404)
+    # Partial updates must keep assignments from CSV and batch management.
+    for key in ("grade", "room", "department"):
+        if key not in payload.model_fields_set:
+            setattr(payload, key, existing[key])
+    if (
+        "titles" not in payload.model_fields_set
+        and payload.department == existing["department"]
+    ):
+        payload.titles = json.loads(existing["titles"] or "[]")
+    check(not payload.room or payload.grade, "填写班级时需同时填写年级", 422)
     role_val = payload.role or existing["role"]
     check(
         role_val == existing["role"],
@@ -513,6 +533,7 @@ def update_account(uid: ID, payload: AccountUpdate, db: DB, me: Manager):
     perms = normalize_perms(
         raw_perms, role_val, payload.grade, payload.room, existing["manager"]
     )
+    validate_publish_scope(role_val, payload.grade, payload.room, perms)
     raw_pwd = payload.password.strip()
     hashed = None
     if raw_pwd:
@@ -521,7 +542,11 @@ def update_account(uid: ID, payload: AccountUpdate, db: DB, me: Manager):
     with write(db):
         target(db, me, uid)
         if existing["titles"] != dump(titles):
-            db.execute("UPDATE users SET duty='' WHERE id=?", (uid,))
+            current = db.execute(
+                "SELECT duty FROM users WHERE id=?", (uid,)
+            ).fetchone()[0]
+            if current not in titles:
+                db.execute("UPDATE users SET duty='' WHERE id=?", (uid,))
         db.execute(
             """UPDATE users SET name=?,role=?,grade=?,room=?,manager=?,department=?,titles=?,perms=? WHERE id=?""",
             (
@@ -551,7 +576,13 @@ HEADER = ["账号", "姓名", "角色", "年级", "班级", "可管理学生账�
 
 STUDENT_DUTIES = {"班长", "主席", "副主席", "部长", "副部长"}
 OFFICE = "民族教育管理办公室"
-TEACHER_DUTIES = {OFFICE + "主任", OFFICE + "副主任", "内派教师", "班主任"}
+TEACHER_DUTIES = {
+    OFFICE + "主任",
+    OFFICE + "副主任",
+    "主任/副主任",
+    "内派教师",
+    "班主任",
+}
 AVATAR_FILE = r"[一-龥a-zA-Z0-9_-]{1,60}\.(?:jpg|jpeg|png|webp)"
 
 

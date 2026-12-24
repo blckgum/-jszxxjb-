@@ -79,6 +79,7 @@ class Article(Input):
 
 
 class Submission(Input):
+    revision: ID | None = None
     answers: list[str | list[str] | None] = Field(max_length=80)
 
 
@@ -452,6 +453,12 @@ def submit(request: Request, pid: ID, payload: Submission, db: DB, me: User):
         check(post["kind"] in FORMS, "不支持填写", 422)
         check(not post["sent_at"], "已经提交，请勿重复提交", 409)
         check(not post["deadline"] or post["deadline"] > now(), "已截止", 409)
+        # Legacy clients have no version and can only submit unchanged forms.
+        check(
+            (payload.revision or 1) == post["revision"],
+            "内容已更新，请刷新后核对题目再提交",
+            409,
+        )
         validate_answers(post["questions"], payload.answers)
         mark(db, me["id"], pid)
         db.execute(
@@ -786,6 +793,7 @@ def remove_post(db, pid, actor_id):
     ids = [r[0] for r in db.execute("SELECT id FROM media WHERE post=?", (pid,))]
     detach(db, pid, ids)
     db.execute("UPDATE feedback SET reply_post=NULL WHERE reply_post=?", (pid,))
+    db.execute("DELETE FROM scheduled_posts WHERE post=?", (pid,))
     db.execute("DELETE FROM recipients WHERE post=?", (pid,))
     # Keep IDs reserved so old URLs cannot open a new publication.
     db.execute(
@@ -901,7 +909,7 @@ def moderation_items(
     items = []
     q_low = q.strip().lower()
     if kind in ("all", "notice", "news", "form", "survey", "tools"):
-        p_sql = """SELECT p.id,p.kind,p.title,p.subtitle,p.body,p.audience,p.created,p.review_status,
+        p_sql = """SELECT p.id,p.kind,p.title,p.subtitle,p.body,p.audience,p.created,p.review_status,p.revision,
                           u.name AS author_name,u.username AS author_username
                    FROM posts p JOIN users u ON u.id=p.author
                    WHERE p.deleted=0 AND p.kind!='feedback'"""

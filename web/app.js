@@ -669,12 +669,12 @@ const DEPARTMENTS = [
   {
     id: "新疆籍学生联合会",
     name: "新疆籍学生联合会",
-    titles: ["无", "主席", "副主席", "部长", "副部长"],
+    titles: ["无", "班长", "主席", "副主席", "部长", "副部长"],
   },
   {
     id: "民族教育管理办公室",
     name: "民族教育管理办公室",
-    titles: ["主任/副主任", "内派教师", "班主任"],
+    titles: ["民族教育管理办公室主任", "民族教育管理办公室副主任", "内派教师", "班主任"],
   },
 ];
 let editingAccountId = null;
@@ -783,6 +783,7 @@ function loadDraft(scope) {
 
 function clearDraft(scope) {
   if (!me) return;
+  if ($("form[data-draft-scope]")?.dataset.draftScope === scope) clearTimeout(draftTimer);
   try {
     sessionStorage.removeItem(`${userStoragePrefix("draft")}_${scope}`);
   } catch (e) {}
@@ -823,6 +824,9 @@ function enqueueRetry(item) {
     at: Date.now(),
     ...item,
   };
+  if (dedupeIdx >= 0 && item.path === "messages") {
+    throw Error("已有一条反馈待发送，本次内容保留在草稿中");
+  }
   if (dedupeIdx >= 0) q[dedupeIdx] = entry;
   else q.push(entry);
   setRetryQueue(q);
@@ -855,24 +859,30 @@ async function flushRetryQueue(silent = false) {
   if (!me || isFlushingQueue || navigator.onLine === false) return;
   const queue = getRetryQueue();
   if (!queue.length) return;
+  const owner = me;
   isFlushingQueue = true;
   updateNetBar();
-  const remaining = [];
+  const completed = new Set();
   let okCount = 0;
   for (const item of queue) {
+    if (owner !== me) break;
     try {
       await api(item.path, item.body, item.method || "POST", { skipNetQueue: true });
       okCount++;
+      completed.add(item.id);
     } catch (e) {
-      if (e.isNetwork || e.status >= 502) {
-        remaining.push(item);
-      } else {
+      if (e.status === 429) {
+        toast(e.message);
+      } else if (!e.isNetwork && !(e.status >= 502)) {
+        completed.add(item.id);
         // 业务错误 (409/422 等) 不再无限重试，提示用户
         toast(`待发「${item.label || "操作"}」未成功：${e.message}`);
       }
     }
   }
   isFlushingQueue = false;
+  if (owner !== me) return;
+  const remaining = getRetryQueue().filter((item) => !completed.has(item.id));
   setRetryQueue(remaining);
   if (okCount > 0) {
     toast(`已自动补发 ${okCount} 项暂存操作`);
@@ -2162,18 +2172,19 @@ async function detail(id, back, rev) {
     .map((q, i) => questionHtml(q, i, p.answers))
     .join("");
   const canFill = student() && questions && !closed && !p.sent_at;
-  const draft = canFill ? loadDraft("answer:" + id) : null;
+  const answerScope = `answer:${id}:${p.revision}`;
+  const draft = canFill ? loadDraft(answerScope) : null;
 
   const fill =
     student() && questions
-      ? `<form class="card stack form-card" id="answer" data-draft-scope="answer:${id}">
+      ? `<form class="card stack form-card" id="answer" data-draft-scope="${answerScope}">
           <div class="flex" style="justify-content:space-between;">
             <div>
               <h2>${p.sent_at ? "已提交" : closed ? "已截止" : "填写" + label[p.kind]}</h2>
               <small class="muted">实名提交 · 发布者可查看回答${canFill ? " · 填写内容自动暂存" : ""}</small>
             </div>
           </div>
-          ${draft ? `<div class="draft-banner" id="draft-banner"><span>已恢复上次未提交草稿（${formatDraftTime(draft.at)}）</span>${btn("discard-draft:answer:" + id, "清空草稿", "link")}</div>` : ""}
+          ${draft ? `<div class="draft-banner" id="draft-banner"><span>已恢复上次未提交草稿（${formatDraftTime(draft.at)}）</span>${btn("discard-draft:" + answerScope, "清空草稿", "link")}</div>` : ""}
           ${canFill ? `<div id="answer-progress" class="answer-progress" aria-live="polite"></div>` : ""}
           <fieldset class="form-outer stack" ${closed || p.sent_at ? "disabled" : ""}>
             ${questions}
@@ -2224,7 +2235,8 @@ async function detail(id, back, rev) {
       </section>`
     : "";
 
-  const canModifyPost = Boolean(me && (p.author === me.id || canModerate()));
+  const canEditPost = canPublish() && p.author === me.id;
+  const canModifyPost = canEditPost || canModerate();
   const body = `
     <article class="card article-card">
       <div class="flex" style="justify-content:space-between;align-items:flex-start;">
@@ -2236,7 +2248,7 @@ async function detail(id, back, rev) {
         </div>
         ${
           canModifyPost
-            ? `<div class="flex">${btn("go:edit/" + p.id, "编辑内容", "soft")}${btn("recall-post:" + p.id, "撤回", "danger-btn")}</div>`
+            ? `<div class="flex">${canEditPost ? btn("go:edit/" + p.id, "编辑内容", "soft") : ""}${btn("recall-post:" + p.id + "?revision=" + p.revision, "撤回", "danger-btn")}</div>`
             : ""
         }
       </div>
@@ -2410,7 +2422,8 @@ function renderStagedFiles() {
 }
 
 function deadlineFieldHtml(valueStr = "") {
-  const minStr = toBeijingInputValue(Math.floor(Date.now() / 1000) + 60);
+  const nextMinute = toBeijingInputValue(Math.floor(Date.now() / 1000) + 60);
+  const minStr = valueStr && valueStr < nextMinute ? valueStr : nextMinute;
   return `<div class="stack" style="gap:8px;">
     <label>截止时间（北京时间 UTC+8，选填）<input type="datetime-local" name="deadline" value="${esc(valueStr)}" min="${esc(minStr)}"></label>
     <div class="deadline-presets" role="group" aria-label="快捷截止时间">
@@ -2686,6 +2699,7 @@ async function composer(kind, rev, editPost = null) {
 async function editPostView(id, rev) {
   const p = await api("posts/" + id);
   if (rev !== revision) return;
+  if (p.author !== me.id) return go("detail/" + id + "/home");
   return composer(p.kind, rev, p);
 }
 
@@ -2781,7 +2795,9 @@ function rooms() {
 async function publish(form, data) {
   const kind = form.dataset.kind;
   const editId = form.dataset.editId ? Number(form.dataset.editId) : null;
-  const isEdit = Boolean(editId && editingPost && editingPost.id === editId);
+  const original = editingPost;
+  const isEdit = Boolean(editId && original && original.id === editId);
+  if (editId && !isEdit) throw Error("编辑内容已切换，请重新打开");
   const lockQuestions = Boolean(isEdit && editingPost.submitted > 0);
   const isForm = ["form", "survey"].includes(kind);
   const title = String(data.title || "").trim();
@@ -2832,7 +2848,9 @@ async function publish(form, data) {
     throw Error("请填写正文或添加附件");
   }
 
-  const deadline = isForm ? parseBeijingDeadline(data.deadline) : null;
+  // The minute-resolution input must not discard seconds on an unchanged deadline.
+  const keepDeadline = isEdit && isForm && data.deadline === toBeijingInputValue(original.deadline);
+  const deadline = keepDeadline ? original.deadline : isForm ? parseBeijingDeadline(data.deadline) : null;
   if (
     deadline !== null &&
     (!isEdit || deadline !== editingPost.deadline) &&
@@ -2887,6 +2905,7 @@ async function publish(form, data) {
         title,
         subtitle: String(data.subtitle || "").trim(),
         body,
+        revision: original.revision,
         add_media: media,
         remove_media: [...removedMediaIds],
       };
@@ -3161,24 +3180,33 @@ function renderAccountTitles(dept, selectedTitles = []) {
     box.innerHTML = `<small class="muted">选择“新疆籍学生联合会”或“民族教育管理办公室”后可多选对应职务。</small>`;
     return;
   }
-  const set = new Set(selectedTitles || []);
+  // Preserve legacy labels when an administrator edits unrelated fields.
+  const set = new Set(selectedTitles.map((t) =>
+    dept === "民族教育管理办公室" && ["主任", "副主任"].includes(t) ? dept + t : t,
+  ));
+  const choices = [...new Set([...info.titles, ...set])];
   box.innerHTML = `<div class="stack" style="gap:6px;">
     <span class="setting-label">职务（可多选${dept === "新疆籍学生联合会" ? " · 结合上方年级与班级展示" : ""}）</span>
     <div class="choice-grid">
-      ${info.titles
+      ${choices
         .map(
-          (t) => `<label class="choice-pill"><input type="checkbox" class="acc-title-chk" value="${esc(t)}" ${set.has(t) ? "checked" : ""}><span>${esc(t)}</span></label>`,
+          (t) => `<label class="choice-pill"><input type="checkbox" class="acc-title-chk" value="${esc(t)}" ${set.has(t) ? "checked" : ""}><span>${esc(t.replace(/^民族教育管理办公室/, ""))}</span></label>`,
         )
         .join("")}
     </div>
   </div>`;
 }
 
-function defaultAccountPermsForRole(roleVal) {
+function defaultTeacherScope(form) {
+  if (form.elements.room.value.trim()) return "class";
+  return form.elements.grade.value.trim() ? "grade" : "all";
+}
+
+function defaultAccountPermsForRole(roleVal, form) {
   const isTeacher = roleVal === "teacher";
   return {
     publish: isTeacher,
-    publish_scope: isTeacher ? "grade" : "class",
+    publish_scope: isTeacher ? defaultTeacherScope(form) : "class",
     notify_individual: isTeacher,
     reply_feedback: isTeacher,
     manage_accounts: false,
@@ -3208,7 +3236,8 @@ function applyAccountFormValues(user = null) {
   form.elements.department.value = deptVal;
   renderAccountTitles(deptVal, user ? user.titles || [] : []);
 
-  const p = (user && user.perms) || defaultAccountPermsForRole(rVal);
+  delete form.dataset.manualScope;
+  const p = (user && user.perms) || defaultAccountPermsForRole(rVal, form);
   if (form.elements.p_publish) form.elements.p_publish.checked = Boolean(p.publish);
   const scopeVal = p.publish_scope || "class";
   const sr = form.querySelector(`input[name="p_scope"][value="${scopeVal}"]`);
@@ -3459,7 +3488,7 @@ function renderModerationList(data, offset) {
                     : btn("mod-review:" + item.id + ":rejected", "驳回", "soft")
                   : ""
               }
-              ${btn((isPost ? "mod-del-post:" : "mod-del-msg:") + item.id, "删除", "danger-btn")}
+              ${btn(isPost ? "mod-del-post:" + item.id + "?revision=" + item.revision : "mod-del-msg:" + item.id, "删除", "danger-btn")}
             </div>
           </div>`;
         })
@@ -3654,7 +3683,7 @@ async function render() {
     return composer(k, rev);
   }
   if (page === "write" && student()) return writeMessage(rev);
-  if (page === "edit" && !student() && /^\d+$/.test(k)) {
+  if (page === "edit" && canPublish() && /^\d+$/.test(k)) {
     return editPostView(k, rev);
   }
   if (page === "detail" && /^\d+$/.test(k)) return detail(k, back, rev);
@@ -3776,9 +3805,13 @@ async function action(el) {
     return login({ username: value, password: "DemoOnly2026" });
   }
   if (key === "logout") {
+    try {
+      await api("logout", {});
+    } catch (err) {
+      throw Error("退出登录未完成，请确认网络连接后重试");
+    }
     clearUserSessionData();
     resetNavHistory();
-    await api("logout", {}).catch(() => {});
     me = null;
     return go("login");
   }
@@ -4070,9 +4103,10 @@ async function submit(form, opts = {}) {
       return sel[0];
     });
     const path = "posts/" + current.id + "/submit";
+    const payload = { answers, revision: current.revision };
     try {
-      await api(path, { answers });
-      clearDraft("answer:" + current.id);
+      await api(path, payload);
+      clearDraft(form.dataset.draftScope);
       toast("提交成功");
       go("tools");
     } catch (err) {
@@ -4080,7 +4114,7 @@ async function submit(form, opts = {}) {
         enqueueRetry({
           path,
           method: "POST",
-          body: { answers },
+          body: payload,
           label: `问卷提交：${current.title}`,
         });
         toast("网络异常，答卷已暂存待发队列，联网后自动补交");
@@ -4269,8 +4303,9 @@ root.addEventListener("change", async (e) => {
       if (el.name === "department") {
         renderAccountTitles(el.value, []);
       } else if (el.name === "role" && !editingAccountId) {
-        const dp = defaultAccountPermsForRole(el.value);
         const f = el.closest("#acc-form");
+        delete f.dataset.manualScope;
+        const dp = defaultAccountPermsForRole(el.value, f);
         if (f.elements.p_publish) f.elements.p_publish.checked = dp.publish;
         const sr = f.querySelector(`input[name="p_scope"][value="${dp.publish_scope}"]`);
         if (sr) sr.checked = true;
@@ -4279,6 +4314,8 @@ root.addEventListener("change", async (e) => {
         if (f.elements.p_manage) f.elements.p_manage.checked = dp.manage_accounts;
         if (f.elements.p_summary) f.elements.p_summary.checked = dp.view_summary;
         if (f.elements.p_moderate) f.elements.p_moderate.checked = dp.moderate;
+      } else if (el.name === "p_scope") {
+        el.form.dataset.manualScope = "1";
       } else if (el.classList.contains("acc-title-chk") && el.value === "无" && el.checked) {
         $$(".acc-title-chk").forEach((c) => {
           if (c !== el) c.checked = false;
@@ -4353,6 +4390,11 @@ root.addEventListener("input", (e) => {
         else loadModerationItems(0).catch((err) => toast(err.message));
       }
     }, 250);
+  }
+  const account = e.target.closest("#acc-form");
+  if (account && !editingAccountId && !account.dataset.manualScope &&
+      account.elements.role.value === "teacher" && ["grade", "room"].includes(e.target.name)) {
+    account.elements.p_scope.value = defaultTeacherScope(account);
   }
   const form = e.target.closest("form[data-draft-scope]");
   if (form) {

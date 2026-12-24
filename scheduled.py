@@ -62,8 +62,10 @@ def scheduled_posts(db: DB, me: Staff):
     return [
         dict(row)
         for row in db.execute(
-            """SELECT id,due,title,kind,post,error FROM scheduled_posts WHERE author=?
-            ORDER BY post IS NOT NULL, error IS NOT NULL, id DESC LIMIT 100""",
+            """SELECT s.id,s.due,coalesce(p.title,s.title) AS title,s.kind,s.post,s.error
+            FROM scheduled_posts s LEFT JOIN posts p ON p.id=s.post
+            WHERE s.author=? AND (s.post IS NULL OR p.deleted=0)
+            ORDER BY s.post IS NOT NULL, s.error IS NOT NULL, s.id DESC LIMIT 100""",
             (me["id"],),
         )
     ]

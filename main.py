@@ -56,6 +56,7 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
     app = FastAPI(
         lifespan=lifespan,
         title="红柳云",
+        version="1.3",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
