@@ -2100,8 +2100,14 @@ function aboutView() {
         <small>由金山中学民族教育管理办公室监制</small>
         <footer>
           <h2>技术支持</h2>
-          <div class="credit-vendor"><span class="credit-vendor-ico is-mono"><img src="/static/vendor/openai.svg" alt="ChatGPT"></span><b>OpenAI</b></div>
-          <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/gemini-color.svg" alt="Gemini"></span><b>Google</b></div>
+          <div class="credit-vendors-grid">
+            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/python.svg" alt="Python"></span><b>Python</b></div>
+            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/open-meteo.svg" alt="Open-Meteo"></span><b>Open-Meteo</b></div>
+            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/fastapi.svg" alt="FastAPI"></span><b>FastAPI</b></div>
+            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/sqlite.svg" alt="SQLite"></span><b>SQLite</b></div>
+            <div class="credit-vendor"><span class="credit-vendor-ico is-mono"><img src="/static/vendor/openai.svg" alt="ChatGPT"></span><b>OpenAI</b></div>
+            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/gemini-color.svg" alt="Gemini"></span><b>Google</b></div>
+          </div>
         </footer>
       </section>
     </div>
