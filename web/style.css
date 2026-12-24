@@ -926,7 +926,6 @@ input[type="radio"] {
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
-  animation: fadeOnly 0.16s ease-out;
 }
 
 .login-brand-side {
@@ -1399,7 +1398,6 @@ input[type="radio"] {
 .metric-card:hover {
   border-color: var(--primary-border);
   box-shadow: var(--shadow-sm);
-  transform: translateY(-1px);
 }
 .metric-top {
   display: flex;
@@ -1455,7 +1453,6 @@ input[type="radio"] {
   border-color: var(--primary-border);
   background: var(--bg-surface);
   box-shadow: var(--shadow-xs);
-  transform: translateY(-1px);
 }
 .quick-glyph {
   width: 42px;
@@ -2028,7 +2025,6 @@ details summary::-webkit-details-marker {
   justify-content: center;
   padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   cursor: zoom-out;
-  animation: fadeOnly 0.14s ease-out;
 }
 .lightbox img {
   max-width: 92vw;
@@ -3722,7 +3718,8 @@ dialog.confirm-dialog::backdrop {
    新增：软件介绍独立页、发布/反馈点选组件、账号部门权限面板、信息管理审核页
    ========================================================================== */
 .settings-single-wrap {
-  max-width: 680px;
+  width: 100%;
+  max-width: none;
 }
 
 .about-feature-grid {
