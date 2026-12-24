@@ -54,6 +54,18 @@ CREATE TABLE IF NOT EXISTS media_cleanup(
  id TEXT PRIMARY KEY, backend TEXT NOT NULL, poster INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS attachments ON media(post);
+CREATE TABLE IF NOT EXISTS scheduled_posts(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, author INTEGER NOT NULL REFERENCES users,
+ due INTEGER NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL,
+ post INTEGER REFERENCES posts, error TEXT
+);
+CREATE INDEX IF NOT EXISTS scheduled_due ON scheduled_posts(due,id) WHERE post IS NULL AND error IS NULL;
+CREATE INDEX IF NOT EXISTS scheduled_author ON scheduled_posts(author,id DESC);
+CREATE TABLE IF NOT EXISTS scheduled_media(
+ media TEXT PRIMARY KEY REFERENCES media(id),
+ schedule INTEGER NOT NULL REFERENCES scheduled_posts(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS scheduled_media_job ON scheduled_media(schedule);
 CREATE TABLE IF NOT EXISTS push_subscriptions(
  uid INTEGER PRIMARY KEY REFERENCES users, topic TEXT UNIQUE NOT NULL
 );
@@ -87,12 +99,16 @@ def connect(root):
     )
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
+    db.execute(
+        "ATTACH DATABASE ? AS vault", (str(Path(root) / "private" / "admins.sqlite3"),)
+    )
     return db
 
 
 def init(root):
     root = Path(root)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    (root / "private").mkdir(mode=0o700, exist_ok=True)
     (root / "media").mkdir(mode=0o700, exist_ok=True)
     (root / "avatars").mkdir(mode=0o700, exist_ok=True)
     db = connect(root)
@@ -101,6 +117,17 @@ def init(root):
         db.executescript(SCHEMA)
         # Existing installations store all media on disk and have no posters.
         with write(db):
+            db.execute("""CREATE TABLE IF NOT EXISTS vault.admins(
+                username TEXT PRIMARY KEY COLLATE NOCASE, verifier TEXT)""")
+            # Upgrade legacy admin records without storing a second active verifier.
+            db.execute("""INSERT INTO vault.admins(username,verifier)
+                        SELECT username,password FROM users WHERE role='admin' AND password<>''""")
+            db.execute("""UPDATE users SET password='',must_change=0
+                        WHERE role='admin' AND password<>''""")
+            if db.execute("""SELECT 1 FROM users u LEFT JOIN vault.admins v
+                ON v.username=u.username WHERE u.role='admin' AND u.active
+                AND v.verifier IS NULL""").fetchone():
+                raise RuntimeError("管理员凭据缺失，请恢复配套的 data/private 备份")
             additions = {
                 "feedback": {"deleted": "INTEGER NOT NULL DEFAULT 0"},
                 "media": {

@@ -4,9 +4,10 @@
 
 ## 在电脑上启动
 
+带 runtime 的 Windows x64 私有包可直接解压并运行 start-web.cmd，跳过 Python 安装。启动脚本发现 data/school.sqlite3 时使用本机独立库，否则启动演示。正式校园站点按 [部署方案](DEPLOYMENT.md) 运行，不使用双击脚本。
 1. 安装 Python 3.12，将源码包完整解压到有写入权限的目录。首次安装依赖需要联网。
 2. Windows 双击 `start-web.cmd`。macOS 或 Linux 在项目目录执行 `sh start-web.command`。脚本会在项目内创建虚拟环境、安装依赖并打开浏览器。
-3. 如果浏览器没有自动弹出，在运行服务的电脑上打开 [http://127.0.0.1:3000/](http://127.0.0.1:3000/)。保持终端运行，按 Ctrl+C 停止。
+3. 默认端口占用时自动选用空闲端口。以终端打印的网址为准，默认地址为 [http://127.0.0.1:3000/](http://127.0.0.1:3000/)。保持终端运行，按 Ctrl+C 停止。
 
 也可在 Python 3.12 虚拟环境中手动运行。
 
@@ -85,4 +86,4 @@ python tests/desktop.py
 
 可选联调用 `python tests/services.py` 启动只绑定本机的临时 MinIO 和 ntfy 测试容器，需要 Docker 及脚本指定的镜像。测试镜像仅用于开发。
 
-ECharts 插件已打包到 `assets/dist/`，浏览器无需访问互联网。重建 Apache ECharts 精简包需要 Node.js，在项目根目录运行 `npm ci --prefix assets` 和 `npm run build --prefix assets`。第三方许可随文件保存在同目录下。
+ECharts 和 PDF.js 已打包到 `assets/dist/`。重建资源时使用 Node.js 22.13 或更高的受支持版本，在项目根目录先运行 `npm ci --prefix assets`，再分别运行 `npm run build --prefix assets` 和 `npm run build:pdf --prefix assets`。第三方许可随资源分发。

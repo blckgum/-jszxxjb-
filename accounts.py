@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from db import audit, check, connection, dump, matches, now, password_hash, write
 
@@ -209,6 +209,12 @@ def scope(me):
     return " AND ".join(where), params
 
 
+# The users table only stores a verifier for non-admins and fresh demo accounts.
+VERIFIER = """CASE WHEN role='admin' AND password='' THEN
+ (SELECT verifier FROM vault.admins v WHERE v.username=users.username)
+ ELSE password END"""
+
+
 @router.post("/login")
 def login(payload: Login, request: Request, response: Response, db: DB):
     name = payload.username.strip().lower()
@@ -228,15 +234,18 @@ def login(payload: Login, request: Request, response: Response, db: DB):
                 for k in keys
             ]
         row = db.execute(
-            f"SELECT {PUBLIC},password FROM users WHERE username=?", (name,)
+            f"SELECT {PUBLIC},{VERIFIER} AS password FROM users WHERE username=?",
+            (name,),
         ).fetchone()
-        valid = matches(payload.password, row["password"] if row else DUMMY)
+        valid = matches(
+            payload.password, row["password"] if row and row["password"] else DUMMY
+        )
     check(valid and row and row["active"], "账号或密码有误，或账号已停用", 401)
     token = secrets.token_urlsafe(32)
     with write(db):
         check(
             db.execute(
-                "SELECT 1 FROM users WHERE id=? AND active AND password=?",
+                f"SELECT 1 FROM users WHERE id=? AND active AND {VERIFIER}=?",
                 (row["id"], row["password"]),
             ).fetchone(),
             "请重新登录",
@@ -291,15 +300,28 @@ def change(
         "请使用不同的新密码",
         422,
     )
-    old = db.execute("SELECT password FROM users WHERE id=?", (me["id"],)).fetchone()[0]
+    row = db.execute(
+        f"SELECT password,{VERIFIER} AS verifier FROM users WHERE id=? AND active",
+        (me["id"],),
+    ).fetchone()
+    check(row and row["verifier"], "请重新登录", 401)
+    old = row["verifier"]
     with HASH_WORKERS:
         check(matches(payload.old, old), "原密码有误", 400)
         hashed = password_hash(payload.new)
     with write(db):
-        changed = db.execute(
-            "UPDATE users SET password=?,must_change=0 WHERE id=? AND password=? AND active",
-            (hashed, me["id"], old),
-        )
+        if me["role"] == "admin" and not row["password"]:
+            changed = db.execute(
+                """UPDATE vault.admins SET verifier=?
+                WHERE username=? AND verifier=? AND EXISTS
+                (SELECT 1 FROM users WHERE id=? AND active AND role='admin')""",
+                (hashed, me["username"], old, me["id"]),
+            )
+        else:
+            changed = db.execute(
+                "UPDATE users SET password=?,must_change=0 WHERE id=? AND password=? AND active",
+                (hashed, me["id"], old),
+            )
         check(changed.rowcount, "密码已更新，请重新登录", 401)
         db.execute("DELETE FROM sessions WHERE uid=?", (me["id"],))
         audit(db, me["id"], "password", me["id"])
@@ -335,6 +357,16 @@ class PermsInput(Input):
     manage_accounts: bool = False
     view_summary: bool = False
     moderate: bool = False
+
+
+def validate_publish_scope(role, grade, room, perms):
+    if role != "teacher" or not (perms["publish"] or perms["reply_feedback"]):
+        return
+    scope = perms["publish_scope"]
+    if scope in ("grade", "class"):
+        check(grade, "发布范围限制到年级或班级时，请填写年级", 422)
+    if scope == "class":
+        check(room, "发布范围为仅班级时，请填写班级", 422)
 
 
 class AccountCreate(Input):
@@ -378,16 +410,15 @@ class AccountUpdate(Input):
     titles: list[str] = Field(default_factory=list, max_length=10)
     perms: PermsInput | None = None
 
+    @field_validator("name", "grade", "room", "department")
+    @classmethod
+    def strip_text(cls, value):
+        return value.strip()
+
     @model_validator(mode="after")
     def clean_fields(self):
-        self.name = self.name.strip()
-        self.grade = self.grade.strip()
-        self.room = self.room.strip()
-        self.department = self.department.strip()
         if not self.name or not self.name.isprintable():
             raise ValueError("姓名无效")
-        if self.room and not self.grade:
-            raise ValueError("填写班级时需同时填写年级")
         if self.password and len(self.password.strip()) < 10:
             raise ValueError("新密码至少需要 10 位")
         return self
@@ -420,6 +451,7 @@ def create_account(payload: AccountCreate, db: DB, me: Manager):
         int(raw_perms.get("manage_accounts", False)),
     )
     raw_pwd = payload.password.strip()
+    validate_publish_scope(payload.role, payload.grade, payload.room, perms)
     temp_pwd = raw_pwd if raw_pwd else ("H" + secrets.token_urlsafe(12))
     must_change = 1
     with HASH_WORKERS:
@@ -464,6 +496,16 @@ def update_account(uid: ID, payload: AccountUpdate, db: DB, me: Manager):
     target(db, me, uid)
     existing = db.execute(f"SELECT {PUBLIC} FROM users WHERE id=?", (uid,)).fetchone()
     check(existing, "账号不存在", 404)
+    # Partial updates must keep assignments from CSV and batch management.
+    for key in ("grade", "room", "department"):
+        if key not in payload.model_fields_set:
+            setattr(payload, key, existing[key])
+    if (
+        "titles" not in payload.model_fields_set
+        and payload.department == existing["department"]
+    ):
+        payload.titles = json.loads(existing["titles"] or "[]")
+    check(not payload.room or payload.grade, "填写班级时需同时填写年级", 422)
     role_val = payload.role or existing["role"]
     check(
         role_val == existing["role"],
@@ -491,6 +533,7 @@ def update_account(uid: ID, payload: AccountUpdate, db: DB, me: Manager):
     perms = normalize_perms(
         raw_perms, role_val, payload.grade, payload.room, existing["manager"]
     )
+    validate_publish_scope(role_val, payload.grade, payload.room, perms)
     raw_pwd = payload.password.strip()
     hashed = None
     if raw_pwd:
@@ -499,7 +542,11 @@ def update_account(uid: ID, payload: AccountUpdate, db: DB, me: Manager):
     with write(db):
         target(db, me, uid)
         if existing["titles"] != dump(titles):
-            db.execute("UPDATE users SET duty='' WHERE id=?", (uid,))
+            current = db.execute(
+                "SELECT duty FROM users WHERE id=?", (uid,)
+            ).fetchone()[0]
+            if current not in titles:
+                db.execute("UPDATE users SET duty='' WHERE id=?", (uid,))
         db.execute(
             """UPDATE users SET name=?,role=?,grade=?,room=?,manager=?,department=?,titles=?,perms=? WHERE id=?""",
             (
@@ -529,7 +576,13 @@ HEADER = ["账号", "姓名", "角色", "年级", "班级", "可管理学生账�
 
 STUDENT_DUTIES = {"班长", "主席", "副主席", "部长", "副部长"}
 OFFICE = "民族教育管理办公室"
-TEACHER_DUTIES = {OFFICE + "主任", OFFICE + "副主任", "内派教师", "班主任"}
+TEACHER_DUTIES = {
+    OFFICE + "主任",
+    OFFICE + "副主任",
+    "主任/副主任",
+    "内派教师",
+    "班主任",
+}
 AVATAR_FILE = r"[一-龥a-zA-Z0-9_-]{1,60}\.(?:jpg|jpeg|png|webp)"
 
 
@@ -700,7 +753,8 @@ def reset(uid: ID, db: DB, me: Manager):
 
 class Batch(Input):
     ids: list[ID] = Field(min_length=1, max_length=100)
-    action: str = Field(pattern="^(enable|disable|reset)$")
+    action: str = Field(pattern="^(enable|disable|reset|duties)$")
+    duties: list[str] | None = Field(default=None, max_length=5)
 
 
 @router.post("/accounts/batch")
@@ -711,6 +765,33 @@ def batch(payload: Batch, db: DB, me: Manager):
         for uid in ids:
             target(db, me, uid)
 
+    if payload.action == "duties":
+        check(
+            payload.duties is not None and set(payload.duties) <= STUDENT_DUTIES,
+            "学生职务无效",
+            422,
+        )
+        options = list(dict.fromkeys(payload.duties))
+        dept, titles = csv_titles("student", "|".join(options))
+        with write(db):
+            verify()
+            for uid in ids:
+                student = db.execute(
+                    "SELECT duty FROM users WHERE id=? AND role='student'", (uid,)
+                ).fetchone()
+                check(student, "只能批量设置学生职务", 422)
+                duty = (
+                    student["duty"]
+                    if student["duty"] in options
+                    else (options[0] if len(options) == 1 else "")
+                )
+                db.execute(
+                    "UPDATE users SET department=?,titles=?,duty=? WHERE id=?",
+                    (dept, titles, duty, uid),
+                )
+                audit(db, me["id"], "batch_duties", uid)
+        return {"total": len(ids), "credentials": []}
+    check(payload.duties is None, "此操作不支持职务参数", 422)
     verify()
     credentials = []
     if payload.action == "reset":
