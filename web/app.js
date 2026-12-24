@@ -21,6 +21,37 @@ let currentTheme = "burgundy";
 let mountainsEnabled = true;
 let moodEnabled = true;
 let modeTransitionRunning = false;
+let themeAssetsPreloaded = false;
+
+function preloadThemeAssets() {
+  if (themeAssetsPreloaded) return;
+  if (navigator.connection && navigator.connection.saveData) return;
+  themeAssetsPreloaded = true;
+  const files = [
+    "/static/mountains-light.png",
+    "/static/mountains-dark.png",
+    "/static/campus-clocktower.png",
+    "/static/campus-clocktower-dark.png",
+    "/static/theme-sayram-light.png",
+    "/static/theme-sayram-dark.png",
+    "/static/theme-lavender-light.png",
+    "/static/theme-lavender-dark.png",
+    "/static/theme-poplar-light.png",
+    "/static/theme-poplar-dark.png",
+    "/static/theme-grassland-light.png",
+    "/static/theme-grassland-dark.png",
+  ];
+  const run = () => {
+    files.forEach((src) => {
+      const img = new Image();
+      img.decoding = "async";
+      img.src = src;
+      if (typeof img.decode === "function") img.decode().catch(() => {});
+    });
+  };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 1200 });
+  else setTimeout(run, 400);
+}
 
 function getSavedTheme() {
   try {
@@ -1637,6 +1668,7 @@ function loginView() {
   </div>`;
   updateModeButtons();
   ensureWeatherLoaded();
+  preloadThemeAssets();
 }
 
 async function login(data) {
@@ -1657,7 +1689,10 @@ function hero() {
   const cta = student()
     ? btn("go:write", `${icon("plus")}提交反馈`, "primary")
     : btn("go:create/notice", `${icon("plus")}发布通知`, "primary");
-  setTimeout(() => ensureWeatherLoaded(), 0);
+  setTimeout(() => {
+    ensureWeatherLoaded();
+    preloadThemeAssets();
+  }, 0);
   return `
   <div class="hero-row hero-banner hero-split">
     <div class="hero-campus-bg" aria-hidden="true"></div>

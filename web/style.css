@@ -532,7 +532,7 @@ body::-webkit-scrollbar,
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 600;
-  transition: all 0.16s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 .mode-pill:hover {
   background: var(--bg-hover);
@@ -658,7 +658,7 @@ body::-webkit-scrollbar,
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
-  transition: all 0.15s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .primary {
@@ -1324,11 +1324,6 @@ input[type="radio"] {
   gap: 18px;
 }
 
-@keyframes fadeOnly {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
 /* 手机端底栏 (桌面隐藏) */
 .bottom-nav {
   display: none;
@@ -1532,7 +1527,7 @@ input[type="radio"] {
   font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);
-  transition: all 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 .tabs button:hover {
   color: var(--text-primary);
