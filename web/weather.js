@@ -225,30 +225,40 @@
   }
 
   // 加载天气数据：本地缓存 -> 设备定位 -> 本站 /api/weather -> 直连 Open-Meteo -> 兜底数据
+  // 纯静态 file:// 演示模式跳过定位与 /api/weather，联网时直连 Open-Meteo，离线自动回退示例数据。
   async function load(forceRefresh = false) {
     if (!forceRefresh) {
       const cached = getCached();
       if (cached) return cached;
     }
 
-    if (typeof fetch !== 'function' || (global.location && global.location.protocol === 'file:')) {
+    if (typeof fetch !== 'function') {
       return createFallbackData();
     }
 
-    const pos = await geolocate();
+    const isFile = Boolean(global.location && global.location.protocol === 'file:');
+    const pos = isFile ? null : await geolocate();
     const target = pos || DEFAULT_POSITION;
     const place = pos ? '当前位置' : '上海金山';
     let json = null;
-    try {
-      const query = pos
-        ? `?lat=${encodeURIComponent(pos.lat)}&lon=${encodeURIComponent(pos.lon)}`
-        : '';
-      json = await fetchJson(API_URL + query, 6000);
-    } catch {
+    if (isFile) {
       try {
-        json = await fetchJson(directUrl(target), 6000);
+        json = await fetchJson(directUrl(target), 5000);
       } catch {
         return createFallbackData();
+      }
+    } else {
+      try {
+        const query = pos
+          ? `?lat=${encodeURIComponent(pos.lat)}&lon=${encodeURIComponent(pos.lon)}`
+          : '';
+        json = await fetchJson(API_URL + query, 6000);
+      } catch {
+        try {
+          json = await fetchJson(directUrl(target), 6000);
+        } catch {
+          return createFallbackData();
+        }
       }
     }
 
