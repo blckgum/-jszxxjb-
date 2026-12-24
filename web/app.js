@@ -10,11 +10,11 @@ const THEME_KEY = "hly_theme";
 const MOUNTAINS_KEY = "hly_mountains";
 const MOOD_KEY = "hly_mood";
 const THEME_PRESETS = [
-  { id: "burgundy", name: "金山绛红", light: "#8B2638", dark: "#D4586E", desc: "校徽经典" },
-  { id: "tianshan", name: "天山晴蓝", light: "#245A8E", dark: "#6EA8E5", desc: "清朗沈静" },
-  { id: "pine", name: "松青翠绿", light: "#246B4F", dark: "#67C59A", desc: "舒眼温润" },
-  { id: "amber", name: "秋棠暖琥", light: "#9A4D16", dark: "#E6A367", desc: "明朗暖意" },
-  { id: "ink", name: "砚墨黛紫", light: "#52447A", dark: "#A797D8", desc: "素雅书卷" },
+  { id: "burgundy", name: "金山绛红", light: "#8B2638", dark: "#D4586E", desc: "天山远山 · 原貌" },
+  { id: "tianshan", name: "赛里木蓝", light: "#245A8E", dark: "#6EA8E5", desc: "湖面远山" },
+  { id: "ink", name: "薰衣草紫", light: "#614A91", dark: "#B09EE0", desc: "伊犁花海" },
+  { id: "amber", name: "秋日胡杨", light: "#A66318", dark: "#E5B060", desc: "塔里木金秋" },
+  { id: "pine", name: "夏日草原", light: "#246B4F", dark: "#67C59A", desc: "那拉提雪山" },
 ];
 let currentMode = "light";
 let currentTheme = "burgundy";
@@ -1201,7 +1201,7 @@ function shell(tab, body, opts = {}) {
         <img class="brand-emblem" src="/static/emblem.png" alt="上海市金山中学校徽" decoding="async" />
         <div class="brand-meta">
           <span>红柳云</span>
-          <small>金山中学 · 新疆籍</small>
+          <small>上海市金山中学</small>
         </div>
       </div>
 
@@ -1326,8 +1326,205 @@ function messageRow(m, back) {
 }
 
 /* ---------------- ① 登录页 ---------------- */
+let weatherState = null;
+let weatherLoading = false;
+
+function weatherSvg(kind) {
+  const paths = {
+    sun: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"/>',
+    cloud: '<path d="M6.5 18h11a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.6 8.4 3.8 3.8 0 0 0 6.5 18Z"/>',
+    rain: '<path d="M6.5 14.5h11a3.6 3.6 0 0 0 .7-7.1A5 5 0 0 0 8.2 6.1a3.4 3.4 0 0 0-1.7 8.4Z"/><path d="M9 17.5l-1 3M13 17.5l-1 3M17 17.5l-1 3"/>',
+    snow: '<path d="M6.5 14h11a3.6 3.6 0 0 0 .7-7.1A5 5 0 0 0 8.2 5.6 3.4 3.4 0 0 0 6.5 14Z"/><circle cx="9" cy="18" r="1"/><circle cx="12.5" cy="19.5" r="1"/><circle cx="16" cy="18" r="1"/>',
+    fog: '<path d="M4 9h16M3 13h18M5 17h14"/>',
+    thunder: '<path d="M6.5 13.5h11a3.6 3.6 0 0 0 .7-7.1A5 5 0 0 0 8.2 5.1 3.4 3.4 0 0 0 6.5 13.5Z"/><path d="M13 13.5l-2.5 4h3L11.5 21"/>',
+  };
+  return `<svg class="w-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[kind] || paths.cloud}</svg>`;
+}
+
+function getWeatherSummary(data) {
+  const api = window.HLY_WEATHER;
+  if (!api || !data || !data.current || !data.daily) return null;
+  const cur = data.current;
+  const code = Number(cur.weather_code ?? 2);
+  const label = api.weatherCodeLabel(code);
+  const kind = api.weatherIconKind(code);
+  const temp = Math.round(Number(cur.temperature_2m ?? 0));
+  const tmax = Math.round(Number(data.daily.temperature_2m_max?.[0] ?? temp));
+  const tmin = Math.round(Number(data.daily.temperature_2m_min?.[0] ?? temp));
+  const rain = Number(data.daily.precipitation_probability_max?.[0] ?? 0);
+  const advice = api.buildClothingAdvice(cur, tmax, tmin, rain);
+  return {
+    temp,
+    tmax,
+    tmin,
+    rain,
+    wind: Math.round(Number(cur.wind_speed_10m ?? 0)),
+    humidity: Math.round(Number(cur.relative_humidity_2m ?? 0)),
+    label,
+    kind,
+    advice,
+    isFallback: Boolean(data.isFallback),
+  };
+}
+
+function loginWeatherHtml() {
+  const s = getWeatherSummary(weatherState);
+  if (!s) {
+    return `<button type="button" class="login-weather-strip" data-action="open-weather">
+      <span class="w-strip-main">${weatherSvg("cloud")}<b>上海金山</b><span class="muted">正在获取今日天气…</span></span>
+    </button>`;
+  }
+  return `<button type="button" class="login-weather-strip" data-action="open-weather">
+    <span class="w-strip-main">
+      ${weatherSvg(s.kind)}
+      <b>${s.temp}°C</b>
+      <span>${esc(s.label)}</span>
+      <span class="muted">${s.tmin}°–${s.tmax}°</span>
+      <span class="w-strip-more">一周预报 ›</span>
+    </span>
+    <span class="w-strip-advice">${esc(s.advice)}</span>
+  </button>`;
+}
+
+function heroWeatherRailHtml() {
+  const s = getWeatherSummary(weatherState);
+  if (!s) {
+    return `<button type="button" class="hero-weather-rail" data-action="open-weather" aria-label="查看一周天气">
+      <span class="hw-top">${weatherSvg("cloud")}<b>--°</b></span>
+      <span class="hw-cond">上海金山</span>
+      <span class="hw-range muted">加载中…</span>
+      <span class="hw-link">一周天气 ›</span>
+    </button>`;
+  }
+  return `<button type="button" class="hero-weather-rail" data-action="open-weather" aria-label="查看一周天气与穿衣详情">
+    <span class="hw-top">${weatherSvg(s.kind)}<b>${s.temp}°</b></span>
+    <span class="hw-cond">${esc(s.label)} · 金山</span>
+    <span class="hw-range">${s.tmin}° / ${s.tmax}°</span>
+    <span class="hw-lines" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="hw-link">一周天气 ›</span>
+  </button>`;
+}
+
+function heroAdviceHtml() {
+  const s = getWeatherSummary(weatherState);
+  if (!s) {
+    return `<div class="hero-advice-box"><span class="ha-label">穿衣建议</span><span class="ha-text">正在获取上海金山实时天气与穿衣建议…</span></div>`;
+  }
+  return `<div class="hero-advice-box">
+    <span class="ha-label">穿衣建议</span>
+    <span class="ha-text">${esc(s.advice)}</span>
+    <span class="ha-meta">降水 ${s.rain}% · 湿度 ${s.humidity}% · 风速 ${s.wind} km/h</span>
+  </div>`;
+}
+
+function paintWeatherSlots() {
+  const loginSlot = $("#login-weather-slot");
+  if (loginSlot) loginSlot.innerHTML = loginWeatherHtml();
+  const railSlot = $("#hero-weather-slot");
+  if (railSlot) railSlot.innerHTML = heroWeatherRailHtml();
+  const adviceSlot = $("#hero-advice-slot");
+  if (adviceSlot) adviceSlot.innerHTML = heroAdviceHtml();
+}
+
+function ensureWeatherLoaded(force = false) {
+  if (!window.HLY_WEATHER) return;
+  if (!weatherState && !force) {
+    weatherState = window.HLY_WEATHER.getCached();
+  }
+  if (weatherLoading && !force) return;
+  weatherLoading = true;
+  window.HLY_WEATHER.load(force)
+    .then((data) => {
+      weatherState = data;
+      paintWeatherSlots();
+    })
+    .finally(() => {
+      weatherLoading = false;
+    });
+}
+
+function openWeatherDialog() {
+  const api = window.HLY_WEATHER;
+  if (!api) return;
+  let dlg = $("#weather-dlg");
+  if (dlg) dlg.remove();
+  dlg = document.createElement("dialog");
+  dlg.id = "weather-dlg";
+  dlg.className = "hly-dialog weather-dlg";
+
+  const renderInner = (data) => {
+    const s = getWeatherSummary(data);
+    const days = data?.daily?.time || [];
+    const weekday = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    const rows = days
+      .map((dateStr, i) => {
+        const dt = new Date(dateStr + "T12:00:00");
+        const dayName = i === 0 ? "今天" : i === 1 ? "明天" : weekday[dt.getDay()];
+        const code = Number(data.daily.weather_code?.[i] ?? 2);
+        const hi = Math.round(Number(data.daily.temperature_2m_max?.[i] ?? 0));
+        const lo = Math.round(Number(data.daily.temperature_2m_min?.[i] ?? 0));
+        const pr = Math.round(Number(data.daily.precipitation_probability_max?.[i] ?? 0));
+        return `<div class="wd-row${i === 0 ? " is-today" : ""}">
+          <span class="wd-day"><b>${dayName}</b><small class="muted">${dateStr.slice(5)}</small></span>
+          <span class="wd-cond">${weatherSvg(api.weatherIconKind(code))}<span>${esc(api.weatherCodeLabel(code))}</span></span>
+          <span class="wd-rain muted">${pr}%</span>
+          <span class="wd-temp"><b>${hi}°</b><span class="muted">/ ${lo}°</span></span>
+        </div>`;
+      })
+      .join("");
+
+    dlg.innerHTML = `<div class="stack wd-inner">
+      <div class="flex">
+        <div class="wd-head-copy">
+          <b>上海金山 · 一周天气</b>
+          <small class="muted">${s?.isFallback ? "离线演示示例数据" : "实时来源：Open-Meteo 免费气象接口"}</small>
+        </div>
+        <div class="space"></div>
+        <button type="button" class="link" data-w-refresh>刷新</button>
+        <button type="button" class="link" data-dlg-close>关闭</button>
+      </div>
+      ${
+        s
+          ? `<div class="wd-now">
+               <div class="wd-now-left">${weatherSvg(s.kind)}<strong>${s.temp}°C</strong><span>${esc(s.label)}</span></div>
+               <div class="wd-now-stats muted">湿度 ${s.humidity}% · 风速 ${s.wind} km/h · 降水 ${s.rain}%</div>
+             </div>
+             <div class="hero-advice-box is-inline">
+               <span class="ha-label">穿衣建议</span>
+               <span class="ha-text">${esc(s.advice)}</span>
+             </div>`
+          : ""
+      }
+      <div class="wd-list">${rows || '<p class="muted">暂无天气数据</p>'}</div>
+    </div>`;
+
+    dlg.querySelectorAll("[data-dlg-close]").forEach((el) =>
+      el.addEventListener("click", () => dlg.close()),
+    );
+    const rf = dlg.querySelector("[data-w-refresh]");
+    if (rf) {
+      rf.addEventListener("click", async () => {
+        rf.textContent = "更新中…";
+        const fresh = await api.load(true);
+        weatherState = fresh;
+        paintWeatherSlots();
+        renderInner(fresh);
+      });
+    }
+  };
+
+  renderInner(weatherState);
+  document.body.appendChild(dlg);
+  dlg.addEventListener("close", () => dlg.remove());
+  dlg.showModal();
+  if (!weatherState) ensureWeatherLoaded(true);
+}
+
 function loginView() {
   const mood = getAmbientMood();
+  if (!weatherState && window.HLY_WEATHER) {
+    weatherState = window.HLY_WEATHER.getCached();
+  }
   root.innerHTML = `
   <div class="login-shell" data-daypart="${moodEnabled ? mood.daypart : "day"}">
     <div class="login-card">
@@ -1337,7 +1534,8 @@ function loginView() {
           <img class="login-logo brand-emblem" src="/static/emblem.png" alt="上海市金山中学校徽" />
           <p class="login-eyebrow">上海市金山中学</p>
           <h1>红柳云</h1>
-          <p class="login-subtitle">新疆学生智慧管理系统</p>
+          <p class="login-subtitle">新疆籍学生智慧管理系统</p>
+          <div id="login-weather-slot">${loginWeatherHtml()}</div>
           ${moodEnabled ? `<p class="login-mood"><span class="term-chip${mood.isTerm ? " is-term" : ""}">${esc(mood.chip)}</span><span>${esc(mood.line)}</span></p>` : ""}
           <div class="login-mode-row">
             ${modeSegmented(true)}
@@ -1368,6 +1566,7 @@ function loginView() {
     <footer class="login-foot">红柳云 · 上海市金山中学新疆籍学生智慧管理系统 · <button type="button" class="foot-link" data-action="go:settings">设置</button></footer>
   </div>`;
   updateModeButtons();
+  ensureWeatherLoaded();
 }
 
 async function login(data) {
@@ -1379,21 +1578,31 @@ async function login(data) {
 /* ---------------- ② 首页 (学生端 / 教师管理员端) ---------------- */
 function hero() {
   const mood = getAmbientMood();
+  if (!weatherState && window.HLY_WEATHER) {
+    weatherState = window.HLY_WEATHER.getCached();
+  }
   const sub = student()
     ? `上海市金山中学 · ${esc(me.grade + me.room) || "新疆籍"}${moodEnabled ? ` · ${esc(mood.line)}` : ""}`
     : `当前有 ${counts.pending} 条学生反馈待回复 · 已发布 ${counts.published} 篇内容${moodEnabled ? ` · ${esc(mood.slotLine)}` : ""}`;
   const cta = student()
     ? btn("go:write", `${icon("plus")}提交反馈`, "primary")
     : btn("go:create/notice", `${icon("plus")}发布通知`, "primary");
+  setTimeout(() => ensureWeatherLoaded(), 0);
   return `
-  <div class="hero-row hero-banner">
+  <div class="hero-row hero-banner hero-split">
     <div class="hero-campus-bg" aria-hidden="true"></div>
-    <div class="hero-copy">
-      <small>${icon("calendar")}${todayStr()}${moodEnabled ? `<span class="term-chip${mood.isTerm ? " is-term" : ""}">${esc(mood.chip)}</span>` : ""}</small>
-      <h1>${mood.greet}，${esc(me.name)}</h1>
-      <p>${sub}</p>
+    <div id="hero-weather-slot" class="hero-weather-slot">${heroWeatherRailHtml()}</div>
+    <div class="hero-main">
+      <div class="hero-main-top">
+        <div class="hero-copy">
+          <small>${icon("calendar")}${todayStr()}${moodEnabled ? `<span class="term-chip${mood.isTerm ? " is-term" : ""}">${esc(mood.chip)}</span>` : ""}</small>
+          <h1>${mood.greet}，${esc(me.name)}</h1>
+          <p>${sub}</p>
+        </div>
+        <div class="hero-cta">${cta}</div>
+      </div>
+      <div id="hero-advice-slot">${heroAdviceHtml()}</div>
     </div>
-    <div class="hero-cta">${cta}</div>
   </div>`;
 }
 
@@ -1457,8 +1666,7 @@ async function home(rev) {
     const quickItems = [
       ["notice", "发布通知", "推送公告与附件", "create/notice", "megaphone"],
       ["news", "发布资讯", "图文动态与文件", "create/news", "news"],
-      ["form", "发布填报", "收集表与文件", "create/form", "form"],
-      ["survey", "创建问卷", "选择与文本统计", "create/survey", "survey"],
+      ["form", "发布填报", "收集表、问卷与文件", "create/form", "form"],
       ["feedback", "发布反馈", "定向通知或答复", "create/feedback", "feedback"],
       canManageAccounts
         ? ["accounts", "账号管理", "导入/重置/停用", "accounts", "accounts"]
@@ -1581,7 +1789,7 @@ function aboutView() {
             <div class="about-hero-titles">
               <div class="about-kicker">上海市金山中学 · 红柳云</div>
               <h1>学生智慧管理系统</h1>
-              <p lang="en">Smart Student Management System</p>
+              <p class="about-version">v1.3</p>
             </div>
           </div>
           <p class="about-intro">本系统致力于通过数字化、信息化与智能化技术，构建高效、便捷、安全的学生综合管理平台。系统集学生信息管理、考勤记录、通知发布、活动管理及数据统计等功能于一体，优化日常管理流程，提升校园管理效率，推动学生管理工作的数字化转型。</p>
@@ -1747,7 +1955,7 @@ async function listing(page, filter, rev) {
   let controls = "";
   if (!student() && !full) {
     if (page === "tools") {
-      controls = `<div class="flex">${canPublish() ? btn("go:create/form", `${icon("plus")}发布填报`, "primary") + btn("go:create/survey", `${icon("plus")}创建问卷`, "soft") : ""}${canModerate() ? btn("go:moderation", `${icon("shield")}信息管理`, "soft") : ""}</div>`;
+      controls = `<div class="flex">${canPublish() ? btn("go:create/form", `${icon("plus")}发布填报`, "primary") : ""}${canModerate() ? btn("go:moderation", `${icon("shield")}信息管理`, "soft") : ""}</div>`;
     } else if (canPublish() && page !== "feedback") {
       controls = btn("go:create/" + page, `${icon("plus")}发布${label[page]}`, "primary");
     } else if (canModerate() && page === "feedback") {
@@ -3513,6 +3721,7 @@ async function accountView(rev) {
       <div class="flex">
         ${btn("batch:enable", "批量启用", "soft")}
         ${btn("batch:disable", "批量停用", "soft")}
+        ${btn("batch:duties", "批量设置职位", "soft")}
         ${btn("batch:reset", "重置密码", "danger-btn")}
       </div>
       <div class="accounts-list" id="accounts"></div>
@@ -3695,6 +3904,9 @@ function showCredentials(rows) {
 async function batch(action) {
   const ids = [...accountIds];
   if (!ids.length || ids.length > 100) throw Error("请勾选 1 至 100 个账号");
+  if (action === "duties") {
+    return openBatchDutiesDialog(ids);
+  }
   if (
     !confirm(
       "确认对已选 " +
@@ -3713,6 +3925,57 @@ async function batch(action) {
     await loadAccounts(accOffset);
     toast("已更新 " + result.total + " 个账号");
   }
+}
+
+function openBatchDutiesDialog(ids) {
+  const opts = ["班长", "主席", "副主席", "部长", "副部长"];
+  let dlg = $("#batch-duties-dlg");
+  if (dlg) dlg.remove();
+  dlg = document.createElement("dialog");
+  dlg.id = "batch-duties-dlg";
+  dlg.className = "hly-dialog";
+  dlg.innerHTML = `<form method="dialog" class="stack" style="min-width:min(380px,88vw);padding:20px 22px;">
+    <div class="flex">
+      <b style="font-size:16px;">批量设置学生职务</b>
+      <div class="space"></div>
+      <button type="button" class="link" data-dlg-close>关闭</button>
+    </div>
+    <p class="muted">已选 ${ids.length} 个账号（仅学生账号生效）。不勾选任何职务并保存将清空已选学生的职务。</p>
+    <div class="choice-chip-grid" style="display:flex;flex-wrap:wrap;gap:8px;">
+      ${opts
+        .map(
+          (t) =>
+            `<label class="check-row chip-check"><input type="checkbox" name="duty" value="${t}"><span>${t}</span></label>`,
+        )
+        .join("")}
+    </div>
+    <div class="flex" style="margin-top:6px;">
+      <div class="space"></div>
+      <button type="button" class="soft" data-dlg-close>取消</button>
+      <button type="submit" class="primary">确认应用</button>
+    </div>
+  </form>`;
+  document.body.appendChild(dlg);
+  dlg.querySelectorAll("[data-dlg-close]").forEach((el) =>
+    el.addEventListener("click", () => dlg.close()),
+  );
+  dlg.addEventListener("close", () => dlg.remove());
+  dlg.querySelector("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const duties = Array.from(dlg.querySelectorAll('input[name="duty"]:checked')).map(
+      (i) => i.value,
+    );
+    try {
+      const result = await api("accounts/batch", { ids, action: "duties", duties });
+      dlg.close();
+      accountIds.clear();
+      await loadAccounts(accOffset);
+      toast(`已批量更新 ${result.total} 个账号职务`);
+    } catch (err) {
+      toast(err.message || "批量设置职务失败", true);
+    }
+  });
+  dlg.showModal();
 }
 
 /* ---------------- 路由 ---------------- */
@@ -4053,6 +4316,7 @@ async function action(el) {
   }
   if (key === "page") return loadAccounts(+value);
   if (key === "batch") return batch(value);
+  if (key === "open-weather") return openWeatherDialog();
   if (key === "recall-post") {
     if (!confirm("确认撤回并删除这条内容？撤回后已发收件箱记录将一并撤销。")) return;
     await api("posts/" + value, null, "DELETE");

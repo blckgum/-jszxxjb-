@@ -855,48 +855,6 @@ def recall_reply(fid: ID, request: Request, db: DB, me: Staff):
     return withdraw_feedback(fid, request, db, me, True)
 
 
-PUBLIC_NEWS = "kind='news' AND public=1 AND deleted=0 AND review_status='approved'"
-
-
-@router.get("/guest/news")
-def guest_news(db: DB, before: ID | None = None):
-    sql = "SELECT id,title,subtitle,created,updated FROM posts WHERE " + PUBLIC_NEWS
-    args = []
-    if before:
-        sql += " AND id<?"
-        args.append(before)
-    return list(map(dict, db.execute(sql + " ORDER BY id DESC LIMIT 20", args)))
-
-
-@router.get("/guest/news/{pid}")
-def guest_detail(pid: ID, db: DB):
-    row = db.execute(
-        "SELECT id,title,subtitle,body,created,updated FROM posts WHERE "
-        + PUBLIC_NEWS
-        + " AND id=?",
-        (pid,),
-    ).fetchone()
-    check(row, "资讯已下架或未公开", 404)
-    items = db.execute(
-        "SELECT id,type,poster FROM media WHERE post=? ORDER BY rowid", (pid,)
-    )
-    return dict(row, media=list(map(dict, items)))
-
-
-@router.get("/guest/news/{pid}/media/{ident}")
-def guest_media(pid: ID, ident: str, request: Request, db: DB, poster: bool = False):
-    row = db.execute(
-        """SELECT m.* FROM media m JOIN posts p ON p.id=m.post
-                   WHERE m.post=? AND m.id=? AND """
-        + PUBLIC_NEWS,
-        (pid, ident),
-    ).fetchone()
-    check(row and (not poster or row["poster"]), "附件不存在", 404)
-    return request.app.state.storage.response(
-        row, request.headers.get("range"), poster=poster
-    )
-
-
 @router.get("/moderation/items")
 def moderation_items(
     db: DB,

@@ -69,9 +69,7 @@ class School(unittest.TestCase):
         for p in [self.article(), self.article(kind="notice")]:
             pid = self.teacher.post("/api/posts", json=p).json()["id"]
             self.assertEqual(self.guest.get(f"/api/guest/news/{pid}").status_code, 404)
-            self.assertNotIn(
-                pid, [r["id"] for r in self.guest.get("/api/guest/news").json()]
-            )
+            self.assertEqual(self.guest.get("/api/guest/news").status_code, 404)
 
     def test_guest_visibility_uses_scope_not_label(self):
         # A CSV-supplied grade label must never determine publication rights.
@@ -99,9 +97,9 @@ class School(unittest.TestCase):
         uri = f"/api/posts/{pid}"
         url = f"/api/guest/news/{pid}"
         image = url + "/media/" + ident
-        self.assertEqual(self.guest.get(image).status_code, 200)
+        self.assertEqual(self.guest.get(url).status_code, 404)
+        self.assertEqual(self.guest.get(image).status_code, 404)
         self.assertEqual(self.guest.get("/api/media/" + ident).status_code, 401)
-        self.assertNotIn("total", self.guest.get(url).json())
         data = {"title": "更新", "body": "正文", "revision": 1, "public": False}
         for client in (self.other, self.student):
             self.assertIn(client.patch(uri, json=data).status_code, [403, 404])

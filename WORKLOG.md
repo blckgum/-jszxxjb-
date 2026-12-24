@@ -1,0 +1,61 @@
+# 红柳云（-jszxxjb-）迭代工作留痕
+
+- **日期**：2026-12-24
+- **分支**：`feat/frontend-redesign`（不动 `main` 与 `README.md`）
+- **目标设备**：华为擎云 C5e 平板（WebView APK）+ 桌面端/手机浏览器，保持 `>=30fps`、零 `backdrop-filter`、零 `fadeUp`。
+
+## 本轮需求清单（来源：5 张手写便签 + 用户确认）
+1. **移除游客功能（前后端彻底清除）**：删去 `publishing.py` 中的 `/api/guest/news`、`/api/guest/news/{pid}`、`/api/guest/news/{pid}/media/{ident}`，前端无游客入口。
+2. **副标题与关于页文案**：
+   - 侧栏副标题：`金山中学 · 新疆籍` → `上海市金山中学`
+   - 关于页：`Smart Student Management System` → `v1.3`
+   - 软件名「红柳云」暂不修改（周五再议）
+3. **填报/问卷入口合并**：保留单一「发布填报」入口（去掉重复的「创建问卷」按钮），旧 `survey` 数据仍兼容查看与统计。
+4. **5 套主题与新疆风光背景联动**：
+   - 红：金山绛红（保持现有天山远山背景不动）
+   - 蓝：赛里木蓝（赛里木湖航拍全景：湖面 + 远山）+ 微冷湖蓝层次底色
+   - 紫：薰衣草紫（大片薰衣草田）+ 淡雾紫层次底色
+   - 黄：秋日胡杨（塔里木河四周金黄胡杨林）+ 暖杏沙金层次底色
+   - 绿：夏日草原（那拉提草原夏日：前景草原/蒙古包 + 后景雪山）+ 清浅草雾层次底色
+5. **天气与穿衣建议 + 放大首页「你好」横幅**：
+   - 接入免费公网天气 API（Open-Meteo，上海金山 `30.74, 121.34`，免 Key），带 `localStorage` 缓存与离线演示兜底。
+   - 登录页左侧简介文字处展示今日天气与穿衣建议条。
+   - 首页放大「你好」横幅窗口，左侧为天气入口（点击展开一周天气预报与详情），右侧为问候与穿衣建议。
+6. **账号管理「批量设置职位」**：支持勾选多名账号后批量设置所属部门与职务，含后端 `/api/accounts/batch` 逻辑扩展与权限校验。
+7. **额度分配策略**：优先使用网页版 Gemini（快速模型）产出组件代码草稿，Agy 负责集成、审校、生图/验证与演示包同步。
+
+## 过程记录
+- [18:05] 完成代码盘点（`publishing.py`、`accounts.py`、`web/style.css`、`web/app.js`、`web/theme.js`、`web/about.css`）。
+- [进行中] 派发网页版 Gemini（快速模型）起草天气与穿衣建议模块；并行生成 4 套新疆风光全景背景图。
+
+## 执行结果（2026-12-24 18:16）
+- **分支管理**：
+  - `git fetch --all --prune` 拉取远端 `origin/main`（`63ae57a`），快进/合并至 `feat/frontend-redesign`（合并提交 `c57c546`，仅 `media.py` 1 处换行格式冲突，已按格式化版本解决）。
+  - 主线 `main` 和 `README.md` **完全未动**。
+- **网页版 Gemini 协作留痕**：
+  - 会话：`https://gemini.google.com/app/f4eea2b64f305a74`（模型：**日常帮助 / Helium**）
+  - 产出：`window.HLY_WEATHER` 纯原生 JS 模块（Open-Meteo 免 Key 实时天气、30 分钟 `localStorage` 缓存、离线/失败兜底示例、WMO 中文映射、校园穿衣建议），已审校落盘至 `web/weather.js`。
+- **背景图素材生成与压制**（Nano Banana → `1344×367` PNG，顶部 28% 透明渐隐融合，明/暗双态）：
+  - `theme-sayram-{light,dark}.png`（赛里木蓝 — 赛里木湖航拍全景）
+  - `theme-lavender-{light,dark}.png`（薰衣草紫 — 伊犁薰衣草田）
+  - `theme-poplar-{light,dark}.png`（秋日胡杨 — 塔里木河金黄胡杨林）
+  - `theme-grassland-{light,dark}.png`（夏日草原 — 那拉提草原、蒙古包 + 雪山）
+  - 金山绛红保持原有 `mountains-{light,dark}.png` 原貌不动。
+- **后端改动**：
+  - `publishing.py`：移除 `PUBLIC_NEWS` 及 3 个 `/api/guest/news*` 游客资讯接口（-42 行）。
+  - `tests/test_school.py`：将游客接口断言改为验证返回 `404`。
+  - `accounts.py`：合并自 `origin/main` 的 `v1.3` 已自带 `POST /api/accounts/batch`（`action="duties"`）学生批量职务接口，无需重复造轮子。
+  - `python -m py_compile publishing.py accounts.py media.py tests/test_school.py` 通过。
+- **前端改动**：
+  - `web/app.js`、`web/index.html`、`web/style.css`、`web/about.css`：
+    - 侧栏副标题改为 `上海市金山中学`；登录页副标题统一为 `新疆籍学生智慧管理系统`。
+    - 关于页删去英文副标题，改为 `v1.3` 徽章。
+    - 合并重复「创建问卷」按钮，统一保留「发布填报」。
+    - 接入 `web/weather.js`，登录页加入天气+穿衣条，首页「你好」横幅放大并按草图左右分区（左侧天气入口可展开一周天气弹窗，右侧问候+穿衣建议）。
+    - 账号管理批量栏接入「批量设置职位」按钮与多选弹窗（对接 `/api/accounts/batch` `action="duties"`）。
+    - 5 套主题补齐底色层次微变与对应新疆风光底部背景图（零 `backdrop-filter`、零 `fadeUp`）。
+  - `node --check web/weather.js web/app.js web/theme.js` 全部通过。
+- **演示包与端到端验证**：
+  - 已通过 `build_demo_bundle.py` 重建并同步至 `C:\Users\Administrator\Desktop\红柳云-前端演示U盘包\`。
+  - 无头 Edge CDP 端到端测试 (`verify_v13_round.mjs`)：**`ERRORS: 0`**，登录天气条、侧栏副标题、放大横幅、合并快捷入口、7 日天气弹窗、关于页 `v1.3`、批量设置职位按钮全部验证通过。
+  - 截图目录：`C:\Users\Administrator\.gemini\antigravity\brain\5ebbb39e-6ab1-47ed-827c-8fbd0d208182\scratch\demo_shots_v3\`。
