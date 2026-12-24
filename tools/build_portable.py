@@ -28,6 +28,7 @@ EMBED_URL = f"https://www.python.org/ftp/python/{PY_VERSION}/{EMBED_NAME}"
 
 TOP_FILES = [
     "start-web.cmd",
+    "tools/install-runtime.ps1",
     "start-web.command",
     "requirements.txt",
     "README.md",
@@ -165,7 +166,7 @@ def write_zip(zip_path: Path, runtime: Path, root_name: str) -> None:
         for src in iter_sources(runtime):
             if src.is_dir():
                 for path in sorted(src.rglob("*")):
-                    if path.is_dir() or "__pycache__" in path.parts or path.suffix == ".pyc":
+                    if path.is_dir() or {"__pycache__", "node_modules"} & set(path.parts) or path.suffix == ".pyc":
                         continue
                     zf.write(path, str(Path(root_name) / src.relative_to(BASE) / path.relative_to(src)))
             else:

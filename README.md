@@ -4,9 +4,11 @@
 
 ## 在电脑上启动
 
-Windows x64 免安装便携包（GitHub Release `v1.4-portable` 的 `Hongliuyun-Portable-v1.4.zip`，或本地构建生成的 `dist/红柳云-便携版-v1.4.zip`）解压后直接双击 `start-web.cmd`，自带 Python 3.12 运行时与依赖，无需本机 Python、无需联网。启动脚本发现 data/school.sqlite3 时使用本机独立库，否则启动演示。正式校园站点按 [部署方案](DEPLOYMENT.md) 运行，不使用双击脚本。
-1. 源码运行需 Python 3.12 或更高版本（已用 3.13/3.14 验证；启动脚本会自动探测 3.12/3.13/3.14 和 `python` 命令），将源码包完整解压到有写入权限的目录。首次安装依赖需要联网。若本机没有任何 Python，首次双击 `start-web.cmd` 会自动从 GitHub Release `v1.4-portable` 下载约 24 MiB 的运行时并解压到 `runtime/`（仅首次需要联网；可用环境变量 `HLY_RUNTIME_URL` 指向校内镜像）；完全离线环境请直接使用完整便携包。
-2. Windows 双击 `start-web.cmd`。macOS 或 Linux 在项目目录执行 `sh start-web.command`。有 Python 时脚本会在项目内创建虚拟环境、安装依赖并打开浏览器；有 `runtime/` 时直接用它启动。
+**教师电脑推荐使用 [Windows x64 完整便携包](https://github.com/blckgum/-jszxxjb-/releases/download/v1.4-portable/Hongliuyun-Portable-v1.4.zip)**。全部解压到可写目录，双击 `start-web.cmd`。已内置 Python 3.12 和依赖，启动无需联网。实时天气需要网络。默认进入演示库，已有 `data/school.sqlite3` 时进入本机独立库。校内多人共用请按[部署方案](DEPLOYMENT.md)配置 HTTPS。
+
+### 使用源码
+1. 离线安装时，在能联网的电脑下载[独立运行时](https://github.com/blckgum/-jszxxjb-/releases/download/v1.4-portable/Hongliuyun-Runtime-win64-py312.zip)，改名为 `runtime.zip`，放在 `start-web.cmd` 旁。保留 `tools/` 目录。首次启动会校验并解压，以后直接使用 `runtime/`。
+2. Windows 双击 `start-web.cmd`。没有上述两种运行时时，脚本尝试本机 Python 3.12+ 并用 pip 安装依赖。没有可用 Python 才自动下载约 24 MiB 的运行时，可通过 `HLY_RUNTIME_URL` 指定校内镜像。macOS 或 Linux 需要 Python 3.12+，执行 `sh start-web.command`。
 3. 默认端口占用时自动选用空闲端口。以终端打印的网址为准，默认地址为 [http://127.0.0.1:3000/](http://127.0.0.1:3000/)。保持终端运行，按 Ctrl+C 停止。
 
 也可在 Python 3.12+ 虚拟环境中手动运行。

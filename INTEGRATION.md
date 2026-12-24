@@ -100,3 +100,7 @@ or open the Microsoft Store to the requested version.
 6. **视频转码依赖 FFmpeg**：可选组件；未安装时 MP4 相关能力受限，图片、PDF、文本等不受影响。
 7. `.venv/` 是本次为验证在本机创建的虚拟环境，保留它可直接离线启动；若要把目录拷给其他电脑或作为源码归档，建议删除 `.venv/`、`demo-data/`、`.tmp/`、`__pycache__/`、`dist/`、`runtime/` 后再分发（启动脚本会自动重建或下载）。便携包请用 `tools/build_portable.py` 重新生成。
 8. **首次自动下载依赖 GitHub 可达**：默认地址为 Release `v1.4-portable` 资产；学校网络不能访问 GitHub 时，请使用完整便携包离线分发，或把 runtime zip 放到校内镜像并设置 `HLY_RUNTIME_URL`。本地磁盘占用不会因自动下载而减少（解压后约 300 MB），省下的是 git 仓库/源码包体积。
+
+## 启动脚本联调
+
+完整包在无系统 Python 的环境检查配置、天气、教师登录和本人资料。断外网时天气可返回 503，其他业务仍应可用。源码模式还需检查同目录 runtime.zip、镜像首次下载、再次启动复用和校验失败中止。

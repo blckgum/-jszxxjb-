@@ -106,3 +106,9 @@
 - 干净环境验证：解压便携包，清空 Python 相关 PATH（仅 `C:\Windows\System32;C:\Windows`），`cmd /c start-web.cmd` 启动成功（随机端口），`/api/config`、`/api/weather`、教师登录、`/api/me` 冒烟通过；`runtime/python.exe -B -m unittest discover -s tests -p "test_api.py" -q` 12 个接口用例通过（24.3s）。
 - `start-web.cmd`（CRLF）：存在 `runtime\python.exe` 直接启动；否则复用 `.venv` 或本机 Python 3.12+；都没有时用 PowerShell（`Invoke-WebRequest` + `System.IO.Compression.ZipFile::ExtractToDirectory`）下载约 24 MiB runtime zip 到 `runtime/` 后启动，下载失败给中文提示；下载地址可用 `HLY_RUNTIME_URL` 覆盖，默认指向 GitHub Release `v1.4-portable` 的 `Hongliuyun-Runtime-win64-py312.zip`。
 - 发布：`release/v1.4` 分支推送源码/构建脚本/文档；GitHub Release `v1.4-portable` 上传 `Hongliuyun-Portable-v1.4.zip`、`Hongliuyun-Runtime-win64-py312.zip`，不向 git 仓库写二进制。首次自动下载用本地镜像 + 正式 Release 地址各验证一次。
+
+## 便携启动更新
+
+以 c42b3dc 为基线重建。保留独立运行时原始 ZIP。增加本地包优先、校验、临时目录解压、下载回退及镜像支持。避免自动删除已有的 runtime 或 .venv。
+
+- Windows 启动时显式启用 Python UTF-8 模式，避免非中文系统重定向终端输出时报编码错误。

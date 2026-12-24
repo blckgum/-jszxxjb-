@@ -11,7 +11,7 @@
 - 教师端“发布填报”和“创建问卷”合并为单一「发布填报/问卷」按钮（旧问卷数据仍兼容展示与统计）；恢复主分支的灰色水墨山背景图；整理整合目录与验收、环境变量、打包说明。
 - 版本标记更新为 v1.4（服务版本、关于页徽章、天气请求 UA）。
 - 新增 `tools/build_portable.py`：生成 Windows 免安装便携包（Python 3.12 embeddable runtime + 预装依赖 + 源码，约 34 MiB）与独立 runtime 包（约 24 MiB）；`dist/` 不入库，产物发布在 GitHub Release `v1.4-portable`。
-- `start-web.cmd`：没有 `runtime/` 且没有本机 Python 3.12+ 时，首次运行自动下载并解压 runtime 到 `runtime/`（约 24 MiB，需联网，可用 `HLY_RUNTIME_URL` 指向校内镜像），之后离线启动；已有便携包仍直接使用 `runtime\python.exe`。
+- Windows 源码包支持同目录 `runtime.zip` 离线安装，自动下载支持校内镜像及 curl.exe 回退。两种路径均先校验 SHA-256。完整包直接运行，打包脚本排除 node_modules。
 
 ## v1.3 · 校园 Web 版
 

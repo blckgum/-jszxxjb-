@@ -147,3 +147,7 @@ or open the Microsoft Store to the requested version.
 7. `.venv/`、`runtime/`、`dist/` 为机器相关/构建产物；拷给其他机器前建议删除 `.venv/`、`runtime/`、`dist/`、`demo-data/`、`.tmp/`、`__pycache__/`。当前 `demo-data/` 因演示服务存在。
 8. 便携包与自动下载仅支持 Windows x64；首次自动下载约 24 MiB 运行时，需要能访问 GitHub（或通过 `HLY_RUNTIME_URL` 指向校内镜像）。本机首次下载测试时，本地镜像与正式 GitHub Release 地址均需实测。
 9. 未做大范围代码审计；除第 3 节列表外，其余业务模块与 feat 基线一致。
+
+## 便携版更新交接
+
+分支使用 `release/v1.4`，便携发布使用 `v1.4-portable`。完整包内置运行时，源码可配合本地 `runtime.zip`。独立运行时沿用原文件。校内镜像配置、排错及验收见 [PACKAGING.md](PACKAGING.md)。

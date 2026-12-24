@@ -39,7 +39,7 @@
 
 ### 3.1 本机演示（Windows 教师电脑）
 - 有：Windows 10/11 x64、现代浏览器、可写目录。
-- 三种环境满足其一：① 解压完整便携包（内置 `runtime/`，离线即用）；② 本机已有 Python 3.12+（首次 `pip install` 需联网）；③ 都没有时，首次双击 `start-web.cmd` 自动下载约 24 MiB 运行时到 `runtime/`（需联网；可用 `HLY_RUNTIME_URL` 改为校内镜像）。
+- Windows 启动顺序为内置运行时、同目录 runtime.zip、本机 Python 3.12+、首次联网下载。完整包可以直接离线启动。
 - 可选：FFmpeg（只在需要视频转码/封面时安装，需 libx264 + AAC）；MinIO/ntfy 全不需要。
 
 ### 3.2 校园服务器
@@ -61,7 +61,9 @@
   - `dist/红柳云-便携版-v1.4.zip`（约 34.4 MiB，解压即用，含源码与 runtime）
   - `dist/红柳云-runtime-win64-py312.zip`（约 24.4 MiB，仅 runtime，供首次运行下载）
 - 发布：`release/v1.4` 分支只提交源码与 `tools/build_portable.py`（`dist/` 已在 `.gitignore`），不提交 zip；GitHub Release `v1.4-portable` 上传两个 zip，资产名 `Hongliuyun-Portable-v1.4.zip`、`Hongliuyun-Runtime-win64-py312.zip`。
-- 首次运行：`start-web.cmd` 检测到 `runtime\python.exe` 直接启动；否则复用 `.venv` 或本机 Python 3.12+；都没有时用 PowerShell 从 Release 下载 runtime zip 到 `runtime/` 并解压，之后可离线运行。下载失败会给出中文提示并保留手动安装 Python 的路径。
+- 离线源码安装时，将 Release 对应的 `Hongliuyun-Runtime-win64-py312.zip` 改名为 `runtime.zip`，放到 `start-web.cmd` 同目录，保留 `tools/install-runtime.ps1`。不要将完整包改名为运行时。
+- 自动下载优先由 PowerShell 使用系统代理，失败后尝试 curl.exe。镜像须提供相同 ZIP 字节。安装程序在解压前检查 SHA-256，先在临时目录解压，成功后才移到 runtime。若有残缺 runtime 目录，请先备份并改名。
+- 构建新运行时后，只有在验证依赖和包来源后才更新安装脚本中的校验值。重新压缩也可能改变摘要。本次沿用原始运行时资产。
 - 注意：自动下载需要能访问 GitHub；学校内网可提前把 runtime zip 放到校内镜像并用 `HLY_RUNTIME_URL` 指向它；运行时仅支持 Windows x64；zip 解压后约 300 MB（含依赖）。
 - 优点：不改代码、不引入打包工具、启动快、杀毒误报少；缺点：是 zip 而不是单个 exe，必要时再套一个自解压启动器或 Inno Setup 安装包。
 
@@ -95,7 +97,7 @@ Inno Setup / MSIX 把方案 1 或 2 包成安装程序，创建开始菜单快�
 
 ### 6.1 Windows 便携版 / 首次运行（本机已测，其他电脑仍需抽测）
 - 在未装 Python 的干净 Windows 上解压完整便携包，双击 `start-web.cmd` 可直接打开页面并登录。
-- 没有 `runtime/` 的源码包首次运行时能自动下载并解压 `runtime/`，之后二次启动不再下载。
+- 源码目录放入官方 runtime.zip 时应离线解压。无本地包、无 runtime、无可用 Python 时首次下载，成功后二次启动不再下载。
 - 断网且无 `runtime/`、无 Python 时给出明确中文提示；`HLY_RUNTIME_URL` 指向本地镜像时可正常安装。
 - 360/火绒等安全软件未拦截 PowerShell 下载或运行时解压；学校代理环境下可在镜像中解决。
 
