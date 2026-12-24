@@ -59,3 +59,13 @@
   - 已通过 `build_demo_bundle.py` 重建并同步至 `C:\Users\Administrator\Desktop\红柳云-前端演示U盘包\`。
   - 无头 Edge CDP 端到端测试 (`verify_v13_round.mjs`)：**`ERRORS: 0`**，登录天气条、侧栏副标题、放大横幅、合并快捷入口、7 日天气弹窗、关于页 `v1.3`、批量设置职位按钮全部验证通过。
   - 截图目录：`C:\Users\Administrator\.gemini\antigravity\brain\5ebbb39e-6ab1-47ed-827c-8fbd0d208182\scratch\demo_shots_v3\`。
+
+## 补充迭代（2026-12-24 18:40）
+- **首页「晚上好 / 你好」横幅加大与防裁切**：
+  - `.hero-banner` 增加 `flex-shrink: 0`，避免在 flex 容器中被压缩导致顶部日期/节气行被裁切。
+  - `.hero-banner.hero-split` 扩至 `min-height: 212px; padding: 30px 32px; gap: 24px;`，左侧天气栏加宽至 `136–160px`，右侧金山中学水彩钟楼放大至 `min(62%, 560px)`，画面更舒展。
+- **Open-Meteo 天气延迟与占用实测**：
+  - 3 次冷请求延迟：`745.5 ms`、`587.1 ms`、`607.5 ms`，平均 **`646.7 ms`**（命中 30 分钟 `localStorage` 缓存后 `< 1 ms`、零网络请求）。
+  - 单次流量：gzip **`459 B`**，原始 JSON **`933 B`**；`localStorage["hly_weather_v1"]` 约 `1 KB`；`weather.js` 源码约 `5.2 KB`，无定时轮询。
+- **传统节日 + 校园节点 + 新疆特色节日祝福**：
+  - 在 `getAmbientMood()` 新增 `SPECIAL_FESTIVALS`（2026–2029 公历对照表）及固定日期节点，涵盖：**肉孜节（开斋节）、古尔邦节（宰牲节）、诺鲁孜节**，以及**除夕、春节、元宵、妇女节、劳动节、青年节、端午、高考加油、开学季、教师节、中秋、国庆、重阳、冬至、元旦、期末季**。

@@ -2598,6 +2598,7 @@ details summary::-webkit-details-marker {
    ========================================================================== */
 .hero-banner {
   position: relative;
+  flex-shrink: 0;
   overflow: hidden;
   padding: 20px 22px;
   border-radius: var(--radius-md);
@@ -2607,10 +2608,10 @@ details summary::-webkit-details-marker {
 }
 .hero-banner.hero-split {
   display: grid;
-  grid-template-columns: minmax(118px, 140px) minmax(0, 1fr);
-  gap: 20px;
-  padding: 24px 26px;
-  min-height: 158px;
+  grid-template-columns: minmax(136px, 160px) minmax(0, 1fr);
+  gap: 24px;
+  padding: 30px 32px;
+  min-height: 212px;
   align-items: stretch;
 }
 .hero-weather-slot {
@@ -2911,12 +2912,12 @@ dialog.hly-dialog::backdrop {
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(58%, 460px);
+  width: min(62%, 560px);
   background: url("/static/campus-clocktower.png") right center / contain no-repeat;
-  opacity: 0.42;
+  opacity: 0.44;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.95) 20%, transparent 100%);
-  mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.95) 20%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.95) 28%, transparent 100%);
+  mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.95) 28%, transparent 100%);
 }
 [data-mode="dark"] .hero-campus-bg {
   opacity: 0.12;

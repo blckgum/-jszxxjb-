@@ -133,12 +133,49 @@ function getSolarTermDate(year, idx) {
   return { month, day, name: SOLAR_TERMS[idx][0], line: SOLAR_TERMS[idx][2] };
 }
 
+// 重点传统节日、校园节点与新疆特色节日（含 2026–2029 公历对照表，零第三方日历依赖）
+const SPECIAL_FESTIVALS = {
+  // 新疆各民族特色节日（肉孜节/开斋节、古尔邦节/宰牲节、诺鲁孜节）
+  "2026-03-20": ["肉孜节", "开斋欢聚，愿同学们平安喜乐、学业有成"],
+  "2027-03-09": ["肉孜节", "开斋欢聚，愿同学们平安喜乐、学业有成"],
+  "2028-02-26": ["肉孜节", "开斋欢聚，愿同学们平安喜乐、学业有成"],
+  "2029-02-14": ["肉孜节", "开斋欢聚，愿同学们平安喜乐、学业有成"],
+  "2026-05-27": ["古尔邦节", "节日吉祥，愿天山与申城的牵挂都温暖如常"],
+  "2027-05-16": ["古尔邦节", "节日吉祥，愿天山与申城的牵挂都温暖如常"],
+  "2028-05-05": ["古尔邦节", "节日吉祥，愿天山与申城的牵挂都温暖如常"],
+  "2029-04-24": ["古尔邦节", "节日吉祥，愿天山与申城的牵挂都温暖如常"],
+  // 春节、元宵、端午、中秋、重阳（2026–2029）
+  "2026-02-16": ["除夕", "岁末守岁，祝老师与同学们新春安康"],
+  "2026-02-17": ["春节", "新春快乐，万事顺遂，骏马奔腾向新程"],
+  "2026-03-03": ["元宵节", "花灯如昼，愿团圆与好运常伴左右"],
+  "2026-06-19": ["端午节", "粽叶飘香，祝大家平安顺遂、夏安"],
+  "2026-09-25": ["中秋节", "海上生明月，天山与申城共此团圆"],
+  "2026-10-18": ["重阳节", "秋高气爽，遥寄敬意与安康"],
+  "2027-02-05": ["除夕", "岁末守岁，祝老师与同学们新春安康"],
+  "2027-02-06": ["春节", "新春快乐，愿新一年温暖丰盈、步履生花"],
+  "2027-02-20": ["元宵节", "灯火可亲，祝大家元宵喜乐"],
+  "2027-06-09": ["端午节", "艾草清香，祝端午安康"],
+  "2027-09-15": ["中秋节", "清辉万里，祝同学们中秋团圆快乐"],
+  "2027-10-08": ["重阳节", "秋风送爽，岁岁常安康"],
+  "2028-01-25": ["除夕", "岁末辞旧，祝新春平安顺遂"],
+  "2028-01-26": ["春节", "新春快乐，万象更新"],
+  "2028-02-09": ["元宵节", "花好月圆，元宵安康"],
+  "2028-05-28": ["端午节", "粽香袅袅，端午安康"],
+  "2028-10-03": ["中秋节", "明月寄情，天山申城共团圆"],
+  "2029-02-12": ["除夕", "辞旧迎新，祝新春吉祥"],
+  "2029-02-13": ["春节", "新春快乐，万事如意"],
+  "2029-02-27": ["元宵节", "灯暖春夜，元宵快乐"],
+  "2029-06-16": ["端午节", "五月端阳，祝安康顺意"],
+  "2029-09-22": ["中秋节", "月圆人安，中秋快乐"],
+};
+
 function getAmbientMood(tsMs = Date.now()) {
   const bj = new Date(tsMs + 28800000);
   const year = bj.getUTCFullYear();
   const month = bj.getUTCMonth() + 1;
   const day = bj.getUTCDate();
   const mins = bj.getUTCHours() * 60 + bj.getUTCMinutes();
+  const ymd = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
   let greet = "晚上好",
     daypart = "night",
@@ -173,33 +210,66 @@ function getAmbientMood(tsMs = Date.now()) {
   let line = "";
   let isTerm = false;
 
-  // 节气当天及后 2 天突出显示节气
-  const todayUtc = Date.UTC(year, month - 1, day);
-  for (let i = 0; i < 24; i++) {
-    const st = getSolarTermDate(year, i);
-    const diff = Math.round((todayUtc - Date.UTC(year, st.month - 1, st.day)) / 86400000);
-    if (diff >= 0 && diff <= 2) {
-      chip = st.name;
-      line = st.line;
-      isTerm = true;
-      break;
-    }
+  // 1. 优先匹配传统节日、校园重要节点与新疆特色节日
+  const fest = SPECIAL_FESTIVALS[ymd];
+  if (fest) {
+    chip = fest[0];
+    line = fest[1];
+    isTerm = true;
+  } else if (month === 3 && day === 21) {
+    chip = "诺鲁孜节";
+    line = "迎春纳福，愿春风吹暖天山与申城校园";
+    isTerm = true;
+  } else if (month === 1 && day <= 3) {
+    chip = "元旦";
+    line = "一元复始，祝新的一年平安顺遂、学业进步";
+    isTerm = true;
+  } else if (month === 3 && day === 8) {
+    chip = "妇女节";
+    line = "致敬每一位温暖而坚韧的老师与女生";
+    isTerm = true;
+  } else if (month === 5 && day === 4) {
+    chip = "青年节";
+    line = "不负韶华，愿金中少年永远热忱向上";
+    isTerm = true;
+  } else if (month === 5 && day >= 1 && day <= 5) {
+    chip = "劳动节";
+    line = "致敬每一份辛勤付出，假期注意安全";
+    isTerm = true;
+  } else if (month === 6 && day >= 7 && day <= 9) {
+    chip = "高考加油";
+    line = "落笔生花，祝高三学长学姐金榜题名";
+    isTerm = true;
+  } else if (month === 9 && day === 10) {
+    chip = "教师节";
+    line = "桃李不言，祝敬爱的老师们节日快乐";
+    isTerm = true;
+  } else if (month === 9 && day >= 1 && day <= 7) {
+    chip = "开学季";
+    line = "新学期启程，欢迎回到金山中学校园";
+    isTerm = true;
+  } else if (month === 10 && day >= 1 && day <= 7) {
+    chip = "国庆节";
+    line = "山河锦绣，盛世华诞，假期注意安全";
+    isTerm = true;
+  } else if (month === 1 && day >= 10 && day <= 22) {
+    chip = "期末季";
+    line = "稳住节奏，认真复盘每一科";
+    isTerm = true;
   }
 
-  // 校园节点兜底（仅当非节气窗口期）
+  // 2. 节气当天及后 2 天突出显示节气
   if (!line) {
-    if (month === 9 && day <= 7) {
-      chip = "开学季";
-      line = "新学期启程，欢迎回到校园";
-    } else if (month === 10 && day >= 1 && day <= 7) {
-      chip = "国庆";
-      line = "山河锦绣，假期注意安全";
-    } else if (month === 1 && day <= 3) {
-      chip = "元旦";
-      line = "一元复始，祝新的一年顺遂";
-    } else if (month === 1 && day >= 10 && day <= 22) {
-      chip = "期末季";
-      line = "稳住节奏，认真复盘每一科";
+    const todayUtc = Date.UTC(year, month - 1, day);
+    for (let i = 0; i < 24; i++) {
+      const st = getSolarTermDate(year, i);
+      const diff = Math.round((todayUtc - Date.UTC(year, st.month - 1, st.day)) / 86400000);
+      if (diff >= 0 && diff <= 2) {
+        chip = st.name;
+        line = st.line;
+        isTerm = true;
+        break;
+      }
     }
   }
 
