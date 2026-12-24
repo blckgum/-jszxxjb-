@@ -42,8 +42,8 @@
   --scrollbar-track: transparent;
   --foot-bg: rgba(246, 244, 244, 0.9);
   --mountain-img: url("/static/mountains-light.png");
-  --mountain-opacity-login: 0.72;
-  --mountain-opacity-page: 0.38;
+  --mountain-opacity-login: 0.84;
+  --mountain-opacity-page: 0.56;
 }
 
 [data-mode="dark"] {
@@ -84,8 +84,8 @@
   --scrollbar-track: transparent;
   --foot-bg: rgba(18, 16, 18, 0.9);
   --mountain-img: url("/static/mountains-dark.png");
-  --mountain-opacity-login: 0.68;
-  --mountain-opacity-page: 0.36;
+  --mountain-opacity-login: 0.82;
+  --mountain-opacity-page: 0.54;
   color-scheme: dark;
 }
 
