@@ -2085,12 +2085,6 @@ function aboutView() {
             </div>
           </div>
           <p class="about-intro">本系统致力于通过数字化、信息化与智能化技术，构建高效、便捷、安全的学生综合管理平台。系统集学生信息管理、考勤记录、通知发布、活动管理及数据统计等功能于一体，优化日常管理流程，提升校园管理效率，推动学生管理工作的数字化转型。</p>
-          <div class="about-tags">
-            <span class="about-tag">华为擎云 C5e 适配</span>
-            <span class="about-tag">横竖屏自适应</span>
-            <span class="about-tag">弱网草稿暂存</span>
-            <span class="about-tag">校园内网部署</span>
-          </div>
         </div>
       </section>
 
