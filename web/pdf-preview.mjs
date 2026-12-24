@@ -3,12 +3,7 @@ const PDFJS = "/plugins/pdfjs/6.5.438/";
 export async function openPdfPreview(url) {
   const dialog = document.createElement("dialog");
   if (typeof dialog.showModal !== "function") {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "附件.pdf";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    alert("当前设备不支持应用内预览 PDF，请联系老师核实。");
     return;
   }
   dialog.id = "pdf-preview";
@@ -18,7 +13,6 @@ export async function openPdfPreview(url) {
       <b>PDF 附件</b>
       <button type="button" class="soft" data-prev disabled>上一页</button>
       <button type="button" class="soft" data-next disabled>下一页</button>
-      <a class="soft" data-download download="附件.pdf">下载 PDF</a>
       <button type="button" class="soft" data-close autofocus>关闭</button>
     </div>
     <p role="status" aria-live="polite">正在打开 PDF…</p>
@@ -28,7 +22,6 @@ export async function openPdfPreview(url) {
   const status = dialog.querySelector("[role=status]");
   const viewport = dialog.querySelector(".pdf-page");
   const canvas = viewport.querySelector("canvas");
-  dialog.querySelector("[data-download]").href = url;
   dialog.querySelector("[data-close]").onclick = () => dialog.close();
 
   let loading, pdf, renderTask, pageNumber = 1;
@@ -78,7 +71,7 @@ export async function openPdfPreview(url) {
   function displayError() {
     if (!dialog.open) return;
     releaseCanvas();
-    status.textContent = "无法预览此 PDF。可下载后用系统阅读器打开。";
+    status.textContent = "无法预览此 PDF，请联系老师核实文件格式。";
   }
 
   previous.onclick = () => renderPage(pageNumber - 1).catch(displayError);

@@ -1,6 +1,6 @@
 # 红柳云 · 上海市金山中学新疆籍学生智慧管理系统
 
-**v1.4 便携版** · [下载 Windows x64 完整包](https://github.com/blckgum/-jszxxjb-/releases/download/v1.4-portable/Hongliuyun-Portable-v1.4.zip) · [版本记录](https://github.com/blckgum/-jszxxjb-/blob/release/v1.4/CHANGELOG.md) · [校内部署](https://github.com/blckgum/-jszxxjb-/blob/release/v1.4/DEPLOYMENT.md) · [前后端接口](https://github.com/blckgum/-jszxxjb-/blob/release/v1.4/FRONTEND.md)
+**v1.4 便携版** · [下载 Windows x64 完整包](https://github.com/blckgum/-jszxxjb-/releases/download/v1.4-portable/Hongliuyun-Portable-v1.4.zip) · [版本记录](CHANGELOG.md) · [校内部署](DEPLOYMENT.md) · [前后端接口](FRONTEND.md)
 
 红柳云把学校日常使用的通知、校园资讯、问卷填报和实名反馈集中在一个网页里。教师可以按年级、班级或个人分发内容，学生登录后就能看到还有哪些通知没读、哪些表没交。每次发布都有对应的收件名单，教师可以据此核对进度、查看回答和导出结果。
 
@@ -71,7 +71,7 @@ flowchart TB
 - **单机试用**使用独立的演示库。启动脚本默认尝试 3000 端口，被占用时自动换到空闲端口。每台设备的 `127.0.0.1` 都指向自身，平板无法用这个地址连接教师电脑。
 - **校园部署**由一台服务器统一保存账号和业务数据。学校配置域名、证书和反向代理后，多台终端可共享同一套账号。校内通知和填报不依赖外网天气服务。
 - **存储与备份**默认使用 SQLite 和本地附件。升级前先停服，成套备份 `data/` 下的业务库、管理员凭据库、头像和附件。使用 MinIO 时还要备份对应存储桶。不要把这些数据放入 Git 或公开便携包。
-- **可选服务**包括 FFmpeg 视频转码、MinIO 对象存储和 ntfy 提醒。WebSocket 已提供刷新事件接口，网页订阅和设备提醒仍需接入。部署要求见[组件配置](https://github.com/blckgum/-jszxxjb-/blob/release/v1.4/DEPLOYMENT.md)。
+- **可选服务**包括 FFmpeg 视频转码、MinIO 对象存储和 ntfy 提醒。WebSocket 已提供刷新事件接口，网页订阅和设备提醒仍需接入。部署要求见[组件配置](DEPLOYMENT.md)。
 
 ### 一份问卷从发布到汇总
 
@@ -111,7 +111,7 @@ sequenceDiagram
 
 ## 在电脑上启动
 
-**教师电脑推荐使用 [Windows x64 完整便携包](https://github.com/blckgum/-jszxxjb-/releases/download/v1.4-portable/Hongliuyun-Portable-v1.4.zip)**。全部解压到可写目录，双击 `start-web.cmd`。已内置 Python 3.12 和依赖，启动无需联网。实时天气需要网络。默认进入演示库，已有 `data/school.sqlite3` 时进入本机独立库。校内多人共用请按[部署方案](https://github.com/blckgum/-jszxxjb-/blob/release/v1.4/DEPLOYMENT.md)配置 HTTPS。
+**教师电脑推荐使用 [Windows x64 完整便携包](https://github.com/blckgum/-jszxxjb-/releases/download/v1.4-portable/Hongliuyun-Portable-v1.4.zip)**。全部解压到可写目录，双击 `start-web.cmd`。已内置 Python 3.12 和依赖，启动无需联网。实时天气需要网络。默认进入演示库，已有 `data/school.sqlite3` 时进入本机独立库。校内多人共用请按[部署方案](DEPLOYMENT.md)配置 HTTPS。
 
 ### 使用源码
 1. 离线安装时，在能联网的电脑下载[独立运行时](https://github.com/blckgum/-jszxxjb-/releases/download/v1.4-portable/Hongliuyun-Runtime-win64-py312.zip)，改名为 `runtime.zip`，放在 `start-web.cmd` 旁。保留 `tools/` 目录。首次启动会校验并解压，以后直接使用 `runtime/`。
@@ -127,7 +127,7 @@ python main.py --demo --open-browser
 
 在本机地址后加 `/phone` 可切换手机和平板视口，检查横竖屏布局。该页面仅模拟浏览器尺寸，华为 C5e 真机仍需单独验收。
 
-仅供本机演示。可直接点学生端、教师端、管理员端。账号为 student、teacher、admin，另有高一 1 班教师 teacher2。公开演示口令为 DemoOnly2026。样例库保存在 demo-data/，不要填真实个人信息。正式模式使用独立的 data/，无预设用户。每台设备的 127.0.0.1 都只指向它自己，校园多人访问见[部署说明](https://github.com/blckgum/-jszxxjb-/blob/release/v1.4/DEPLOYMENT.md)。
+仅供本机演示。可直接点学生端、教师端、管理员端。账号为 student、teacher、admin，另有高一 1 班教师 teacher2。公开演示口令为 DemoOnly2026。样例库保存在 demo-data/，不要填真实个人信息。正式模式使用独立的 data/，无预设用户。每台设备的 127.0.0.1 都只指向它自己，校园多人访问见[部署说明](DEPLOYMENT.md)。
 
 ## 五分钟验收
 
@@ -142,7 +142,7 @@ python main.py --demo --open-browser
 
 - 在设置中可切换日夜模式和五套主题。赛里木湖、薰衣草、胡杨和草原都有独立的日夜背景，底部装饰可单独关闭。
 - 天气页展示七日预报、出行与穿衣建议。默认地点为上海金山，允许定位后才使用设备位置。服务端按位置缓存 30 分钟。代理失败时浏览器可能直接向 Open-Meteo 发送查询坐标。学校如有限制外联的要求，部署前请核对定位和直连策略。离线示例不能用于判断实际天气。
-- 本版提供浏览器端和 Windows 便携包。游客资讯入口已移除，学生职务切换和忘记密码申请已有接口，尚无完整页面。Android WebView 与 APK 仍在规划中，详见[打包方案](https://github.com/blckgum/-jszxxjb-/blob/release/v1.4/PACKAGING.md)。
+- 本版提供浏览器端和 Windows 便携包。游客资讯入口已移除，学生职务切换和忘记密码申请已有接口，尚无完整页面。Android WebView 与 APK 仍在规划中，详见[打包方案](PACKAGING.md)。
 
 ## 名单导入与导出
 
@@ -203,7 +203,7 @@ python tests/desktop.py
 python tests/phone.py
 ```
 
-本次整合的验收结果、已知限制见[整合与验收报告](https://github.com/blckgum/-jszxxjb-/blob/release/v1.4/INTEGRATION.md)；环境变量、平板最小前置条件以及以后打 exe/apk 的路线见[打包与最小前置条件](https://github.com/blckgum/-jszxxjb-/blob/release/v1.4/PACKAGING.md)。
+本次整合的验收结果、已知限制见[整合与验收报告](INTEGRATION.md)；环境变量、平板最小前置条件以及以后打 exe/apk 的路线见[打包与最小前置条件](PACKAGING.md)。
 
 测试使用独立临时数据库。桌面检查需要先在默认端口运行本机演示服务，使用默认演示账号。开发时不要把数据库、媒体、账号表、私钥、临时密码或运行日志加入版本库。
 

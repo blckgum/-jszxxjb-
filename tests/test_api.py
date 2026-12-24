@@ -2,6 +2,7 @@ import io
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -328,7 +329,11 @@ class Deployment(unittest.TestCase):
 
         if not shutil.which("ffmpeg"):
             self.skipTest("需要 FFmpeg 生成测试视频")
-        with tempfile.TemporaryDirectory() as root:
+        # FFmpeg may lack write access to the system %TEMP% on locked-down
+        # Windows machines; keep the scratch video next to the project instead.
+        scratch = Path(__file__).resolve().parents[1] / ".tmp"
+        scratch.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as root:
             path = root + "/sample.mp4"
             subprocess.run(
                 [

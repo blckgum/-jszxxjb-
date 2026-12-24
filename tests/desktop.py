@@ -1,10 +1,13 @@
 """Desktop browser smoke test. Use only against the loopback demo."""
 
 import os
-import shutil
+import sys
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from browser import find_browser
 
 URL = "http://127.0.0.1:3000"
 
@@ -30,11 +33,13 @@ def inspect_desktop(page):
     def check_about():
         expect(page.locator(".hly-about")).to_contain_text("28届武治宇、28届彭梓轩")
         expect(page.locator(".hly-about")).not_to_contain_text("*")
-        expect(page.locator(".hly-about footer b")).to_have_text(["OpenAI", "Google"])
-        expect(page.locator(".hly-about img")).to_have_count(3)
-        page.wait_for_function(
-            "Array.from(document.querySelectorAll('.hly-about img')).every(i=>i.naturalWidth>0)"
-        )
+        expect(page.locator(".hly-about footer b")).to_have_text([
+            "Python", "Open-Meteo", "FastAPI", "SQLite", "OpenAI", "Google"
+        ])
+        expect(page.locator(".hly-about img")).to_have_count(7)
+        for image in page.locator(".hly-about img").all():
+            expect(image).to_have_js_property("complete", True)
+            assert image.evaluate("img => img.naturalWidth > 0")
         expect(page.get_by_text("返回登录", exact=True)).to_have_count(0)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
@@ -50,7 +55,11 @@ def inspect_desktop(page):
     action("demo:teacher")
     expect(page.locator(".hero-banner")).to_be_visible()
     capture("teacher-desktop")
+    action("go:weather")
+    expect(page.locator("#weather-page-root .wp-day-row")).to_have_count(7, timeout=30000)
+    capture("weather-desktop")
     action("go:settings")
+    expect(page.locator("#theme-desc-box")).to_be_visible()
     action("set-mode:dark")
     expect(page.locator("html")).to_have_attribute("data-mode", "dark")
     action("go:settings/about")
@@ -76,7 +85,7 @@ def inspect_desktop(page):
 
 if __name__ == "__main__":
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        browser = pw.chromium.launch(executable_path=find_browser())
         try:
             inspect_desktop(browser.new_page(viewport={"width": 1440, "height": 1000}))
         finally:

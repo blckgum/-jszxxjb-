@@ -1,5 +1,24 @@
 # 红柳云更新日志
 
+## v1.4 · 前后端整合版（2026-12-24）
+
+### 便携版前端同步 · 4939908
+
+- 同步天气详情、七日天气、出行与穿衣建议，断网时标注离线示例。
+- 更新四套新疆主题的浅色和深色背景，增加主题简介、装饰开关和节日问候。
+- 关于页展示六项技术支持。
+
+将 `feat/frontend-redesign` 前端与 FastAPI 后端整合为单一目录，补齐天气定位与直连兜底，合并创建入口，恢复灰色水墨山背景，并完成本机验收。本版提供 Windows x64 免安装便携包（见 [PACKAGING.md](PACKAGING.md) 与 GitHub Release `v1.4-portable`）；exe 安装包与 APK 尚未制作，路线见同文档。
+
+### 修复与改进
+
+- 天气改为服务端同源接口 `GET /api/weather` 并缓存，支持 `?lat=&lon=` 传入设备定位坐标；服务端代理不可用时前端直连 Open-Meteo 兜底（CSP 放行 `api.open-meteo.com`），修复 CSP 拦截导致的离线回退。浏览器定位需 HTTPS 或 localhost；拒绝定位时使用上海金山默认位置。
+- 启动脚本支持 Python 3.12–3.14 与已有 `.venv` 复用，修复未安装 3.12 时 `py -3.12` 启动报错。
+- 教师端“发布填报”和“创建问卷”合并为单一「发布填报/问卷」按钮（旧问卷数据仍兼容展示与统计）；恢复主分支的灰色水墨山背景图；整理整合目录与验收、环境变量、打包说明。
+- 版本标记更新为 v1.4（服务版本、关于页徽章、天气请求 UA）。
+- 新增 `tools/build_portable.py`：生成 Windows 免安装便携包（Python 3.12 embeddable runtime + 预装依赖 + 源码，约 34 MiB）与独立 runtime 包（约 24 MiB）；`dist/` 不入库，产物发布在 GitHub Release `v1.4-portable`。
+- Windows 源码包支持同目录 `runtime.zip` 离线安装，自动下载支持校内镜像及 curl.exe 回退。两种路径均先校验 SHA-256。完整包直接运行，打包脚本排除 node_modules。
+
 ## v1.3 · 校园 Web 版
 
 教师可以提前安排发布，用 Excel 导入名单、导出收件结果。学生可以在网页内翻阅 PDF，查看通知和提交问卷。电脑和平板浏览器共用同一套服务。
@@ -25,3 +44,4 @@
 先停服并备份完整的 `data/` 和外部对象存储。更新源码后执行 `python -m pip install -r requirements.txt` 并重启服务，使用便携包时也需更新配套运行环境。旧页面请刷新，第三方客户端提交答卷时请带上详情返回的 `revision`。
 
 本版交付 Web 源码，校园网部署和 Android WebView 方案见[部署说明](DEPLOYMENT.md)。未打包 APK。
+

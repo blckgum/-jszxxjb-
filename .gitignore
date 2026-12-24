@@ -21,3 +21,12 @@ android/.idea/
 
 *.sqlite3*
 runtime/
+
+# Test scratch directory
+.tmp/
+
+dist/
+
+# Offline runtime and temporary installer files
+/runtime.zip
+/.hly-install-*/
