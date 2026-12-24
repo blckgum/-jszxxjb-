@@ -33,8 +33,10 @@ def inspect_desktop(page):
     def check_about():
         expect(page.locator(".hly-about")).to_contain_text("28届武治宇、28届彭梓轩")
         expect(page.locator(".hly-about")).not_to_contain_text("*")
-        expect(page.locator(".hly-about footer b")).to_have_text(["OpenAI", "Google"])
-        expect(page.locator(".hly-about img")).to_have_count(3)
+        expect(page.locator(".hly-about footer b")).to_have_text([
+            "Python", "Open-Meteo", "FastAPI", "SQLite", "OpenAI", "Google"
+        ])
+        expect(page.locator(".hly-about img")).to_have_count(7)
         page.wait_for_function(
             "Array.from(document.querySelectorAll('.hly-about img')).every(i=>i.naturalWidth>0)"
         )
@@ -53,7 +55,11 @@ def inspect_desktop(page):
     action("demo:teacher")
     expect(page.locator(".hero-banner")).to_be_visible()
     capture("teacher-desktop")
+    action("go:weather")
+    expect(page.locator("#weather-page-root .wp-day-row")).to_have_count(7, timeout=30000)
+    capture("weather-desktop")
     action("go:settings")
+    expect(page.locator("#theme-desc-box")).to_be_visible()
     action("set-mode:dark")
     expect(page.locator("html")).to_have_attribute("data-mode", "dark")
     action("go:settings/about")

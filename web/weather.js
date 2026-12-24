@@ -51,16 +51,16 @@
   function weatherCodeLabel(code) {
     const map = {
       0: '晴',
-      1: '大部晴朗',
+      1: '晴间多云',
       2: '多云',
       3: '阴',
       45: '雾',
       48: '冻雾',
       51: '毛毛雨',
-      53: '小毛雨',
-      55: '密毛雨',
-      56: '冻毛雨',
-      57: '强冻毛雨',
+      53: '小雨',
+      55: '小到中雨',
+      56: '冻雨',
+      57: '强冻雨',
       61: '小雨',
       63: '中雨',
       65: '大雨',
@@ -69,15 +69,15 @@
       71: '小雪',
       73: '中雪',
       75: '大雪',
-      77: '雪粒',
+      77: '小雪',
       80: '阵雨',
-      81: '中阵雨',
+      81: '阵雨',
       82: '强阵雨',
       85: '阵雪',
       86: '强阵雪',
       95: '雷阵雨',
-      96: '雷雨夹冰雹',
-      99: '强雷雨冰雹',
+      96: '雷阵雨伴冰雹',
+      99: '强雷阵雨伴冰雹',
     };
     return map[code] || '未知';
   }
@@ -102,15 +102,15 @@
 
     let wear = '校服配长袖打底';
     if (temp <= 5) {
-      wear = '厚羽绒服加保暖内搭';
+      wear = '冬季校服加厚羽绒服';
     } else if (temp <= 12) {
-      wear = '冲锋衣或呢大衣叠穿';
+      wear = '冬季校服内搭毛衣或卫衣，加件保暖外套';
     } else if (temp <= 19) {
-      wear = '卫衣或薄外套校服';
+      wear = '校服外套配长袖或卫衣';
     } else if (temp <= 26) {
-      wear = '短袖校服备薄衫';
+      wear = '短袖校服备件薄外套';
     } else {
-      wear = '透气短袖注意防晒';
+      wear = '透气短袖校服，注意防晒';
     }
 
     const tips = [];
@@ -225,30 +225,40 @@
   }
 
   // 加载天气数据：本地缓存 -> 设备定位 -> 本站 /api/weather -> 直连 Open-Meteo -> 兜底数据
+  // 纯静态 file:// 演示模式跳过定位与 /api/weather，联网时直连 Open-Meteo，离线自动回退示例数据。
   async function load(forceRefresh = false) {
     if (!forceRefresh) {
       const cached = getCached();
       if (cached) return cached;
     }
 
-    if (typeof fetch !== 'function' || (global.location && global.location.protocol === 'file:')) {
+    if (typeof fetch !== 'function') {
       return createFallbackData();
     }
 
-    const pos = await geolocate();
+    const isFile = Boolean(global.location && global.location.protocol === 'file:');
+    const pos = isFile ? null : await geolocate();
     const target = pos || DEFAULT_POSITION;
     const place = pos ? '当前位置' : '上海金山';
     let json = null;
-    try {
-      const query = pos
-        ? `?lat=${encodeURIComponent(pos.lat)}&lon=${encodeURIComponent(pos.lon)}`
-        : '';
-      json = await fetchJson(API_URL + query, 6000);
-    } catch {
+    if (isFile) {
       try {
-        json = await fetchJson(directUrl(target), 6000);
+        json = await fetchJson(directUrl(target), 5000);
       } catch {
         return createFallbackData();
+      }
+    } else {
+      try {
+        const query = pos
+          ? `?lat=${encodeURIComponent(pos.lat)}&lon=${encodeURIComponent(pos.lon)}`
+          : '';
+        json = await fetchJson(API_URL + query, 6000);
+      } catch {
+        try {
+          json = await fetchJson(directUrl(target), 6000);
+        } catch {
+          return createFallbackData();
+        }
       }
     }
 
@@ -263,11 +273,166 @@
     return data;
   }
 
+  function windLevel(kmh) {
+    const v = Number(kmh) || 0;
+    if (v < 1) return { level: '0 级', label: '无风' };
+    if (v < 6) return { level: '1 级', label: '软风' };
+    if (v < 12) return { level: '2 级', label: '轻风' };
+    if (v < 20) return { level: '3 级', label: '微风' };
+    if (v < 29) return { level: '4 级', label: '和风' };
+    if (v < 39) return { level: '5 级', label: '清风' };
+    if (v < 50) return { level: '6 级', label: '强风' };
+    return { level: '7 级+', label: '大风' };
+  }
+
+  // 生成手机天气 App 级详情（出行建议、穿衣分层、今日时段趋势、6 项生活指数）
+  function buildWeatherDetail(data) {
+    if (!data || !data.current || !data.daily) return null;
+    const cur = data.current;
+    const temp = Math.round(Number(cur.temperature_2m ?? 0));
+    const humidity = Math.round(Number(cur.relative_humidity_2m ?? 60));
+    const wind = Math.round(Number(cur.wind_speed_10m ?? 0));
+    const code = Number(cur.weather_code ?? 2);
+    const tmax = Math.round(Number(data.daily.temperature_2m_max?.[0] ?? temp));
+    const tmin = Math.round(Number(data.daily.temperature_2m_min?.[0] ?? temp));
+    const rain = Math.round(Number(data.daily.precipitation_probability_max?.[0] ?? 0));
+    const diff = Math.max(0, tmax - tmin);
+    const wl = windLevel(wind);
+
+    // 体感温度近似估算（低温风寒 + 高温湿度闷热）
+    let feelsLike = temp;
+    if (temp <= 14 && wind >= 10) {
+      feelsLike = Math.round(temp - Math.min(5, wind * 0.14));
+    } else if (temp >= 25 && humidity >= 65) {
+      feelsLike = Math.round(temp + (humidity - 55) * 0.08);
+    }
+
+    // 分层穿衣建议
+    let wearTitle = '校服搭配';
+    let wearItems = [];
+    if (temp <= 3) {
+      wearTitle = '厚冬装保暖';
+      wearItems = ['冬季校服外面加厚羽绒服或棉服', '里面穿保暖内衣加毛衣或卫衣', '早晚挺冷，上学可以戴上围巾手套'];
+    } else if (temp <= 10) {
+      wearTitle = '校服加保暖外套';
+      wearItems = ['冬季校服内搭毛衣或卫衣，加件保暖外套', '下身正常穿加绒长裤，运动鞋配厚袜子', '早晚教室外风凉，进出记得拉好拉链'];
+    } else if (temp <= 18) {
+      wearTitle = '校服薄外套';
+      wearItems = ['校服外套配长袖 T 恤或卫衣', '教室内外温差明显，便于穿脱', '体育课可以备一件吸汗长袖'];
+    } else if (temp <= 25) {
+      wearTitle = '轻便春秋校服';
+      wearItems = ['短袖或长袖校服，备一件薄开衫或外套', '透气运动鞋，午后阳光温和', '早晚略有凉意，课间注意别着凉'];
+    } else {
+      wearTitle = '夏季短袖校服';
+      wearItems = ['透气短袖校服，室外活动注意防晒', '课间和体育课后记得多喝水', '教室开空调时可备一件薄外套'];
+    }
+    if (diff >= 10) wearItems[2] = `昼夜温差 ${diff}°C，早晚务必加衣`;
+
+    // 出行与校园活动建议
+    let travelTitle = '出行顺畅';
+    const travelItems = [];
+    if (rain >= 65) {
+      travelTitle = '雨天小心慢行';
+      travelItems.push('降水概率高，出门务必携带雨伞');
+      travelItems.push('教学楼连廊与地面偏滑，上下学放慢脚步');
+      travelItems.push('书包与平板注意防水保护');
+    } else if (rain >= 30) {
+      travelTitle = '建议随身带伞';
+      travelItems.push('有阵雨可能，包里备一把折叠伞');
+      travelItems.push('骑行或步行留意路面局部积水');
+    } else {
+      travelItems.push('今日降水概率低，上下学通行顺畅');
+      travelItems.push('室外课间和放学活动条件良好');
+    }
+    if (wind >= 28) {
+      travelTitle = '大风注意防风';
+      travelItems.push(`阵风约 ${wind} km/h（${wl.level}），远离广告牌与大树`);
+    } else if (code === 45 || code === 48) {
+      travelTitle = '大雾注意能见度';
+      travelItems.push('早晨能见度偏低，过马路留意来往车辆');
+    } else if (rain < 65) {
+      travelItems.push('早操/晨跑（07:40）前先热身活动关节');
+    }
+
+    // 今日 8 个时段温度曲线（基于当前温、当日最低/最高温与当前时刻平滑插值）
+    const nowHour = new Date().getHours();
+    const slots = [6, 8, 10, 12, 14, 16, 19, 22];
+    const shape = [0.05, 0.25, 0.62, 0.88, 1.0, 0.86, 0.48, 0.2];
+    let nearestIdx = 0;
+    let bestDist = 99;
+    slots.forEach((h, idx) => {
+      const dist = Math.abs(h - nowHour);
+      if (dist < bestDist) {
+        bestDist = dist;
+        nearestIdx = idx;
+      }
+    });
+    const hourly = slots.map((h, idx) => {
+      const est = Math.round(tmin + (tmax - tmin) * shape[idx]);
+      const isNow = idx === nearestIdx;
+      const slotCode = isNow
+        ? code
+        : rain >= 60 && h >= 12 && h <= 19
+          ? 61
+          : rain >= 35 && h >= 14 && h <= 18
+            ? 3
+            : h >= 19 || h <= 6
+              ? (code === 0 ? 0 : 2)
+              : code;
+      return {
+        label: isNow ? '现在' : `${String(h).padStart(2, '0')}:00`,
+        temp: isNow ? temp : est,
+        code: slotCode,
+        kind: weatherIconKind(slotCode),
+        rain: isNow ? rain : Math.max(0, Math.round(rain * (h >= 12 && h <= 19 ? 1 : 0.45))),
+        isNow,
+      };
+    });
+
+    const runOk = rain >= 60 ? '不宜户外' : wind >= 30 ? '偏大注意' : temp <= 2 ? '寒冷注意' : '适合晨跑';
+    const runNote = rain >= 60 ? '建议改为室内拉伸' : wind >= 30 ? '注意逆风保暖' : temp <= 2 ? '做好充分热身' : '07:40 晨跑条件良好';
+    const humNote = humidity >= 75 ? '偏潮湿' : humidity <= 35 ? '偏干燥' : '舒适';
+    const humDesc = humidity >= 75 ? '空气潮润，注意通风' : humidity <= 35 ? '多喝温水注意补水' : '体感相对干爽';
+    const rainLabel = rain >= 65 ? '必带雨伞' : rain >= 30 ? '建议备伞' : '无需带伞';
+
+    const indices = [
+      { label: '体感温度', value: `${feelsLike}°C`, note: feelsLike < temp ? '风寒效应偏凉' : feelsLike > temp ? '偏闷热注意通风' : '与实测基本一致' },
+      { label: '昼夜温差', value: `${diff}°C`, note: diff >= 10 ? '温差较大，早晚添衣' : '温差温和，穿着舒适' },
+      { label: '带伞指数', value: rainLabel, note: `降水概率 ${rain}%` },
+      { label: '晨跑指数', value: runOk, note: runNote },
+      { label: '空气湿度', value: `${humidity}% · ${humNote}`, note: humDesc },
+      { label: '风力等级', value: `${wl.level} · ${wl.label}`, note: `风速 ${wind} km/h` },
+    ];
+
+    return {
+      temp,
+      feelsLike,
+      tmax,
+      tmin,
+      diff,
+      humidity,
+      wind,
+      windLevel: wl,
+      rain,
+      code,
+      label: weatherCodeLabel(code),
+      kind: weatherIconKind(code),
+      location: data.location || '上海金山',
+      isFallback: Boolean(data.isFallback),
+      advice: buildClothingAdvice(cur, tmax, tmin, rain),
+      clothing: { title: wearTitle, items: wearItems },
+      travel: { title: travelTitle, items: travelItems },
+      hourly,
+      indices,
+    };
+  }
+
   global.HLY_WEATHER = {
     load,
     getCached,
     weatherCodeLabel,
     weatherIconKind,
     buildClothingAdvice,
+    buildWeatherDetail,
   };
 })(window);

@@ -10,11 +10,51 @@ const THEME_KEY = "hly_theme";
 const MOUNTAINS_KEY = "hly_mountains";
 const MOOD_KEY = "hly_mood";
 const THEME_PRESETS = [
-  { id: "burgundy", name: "金山绛红", light: "#8B2638", dark: "#D4586E", desc: "天山远山" },
-  { id: "tianshan", name: "赛里木蓝", light: "#245A8E", dark: "#6EA8E5", desc: "湖面远山" },
-  { id: "ink", name: "薰衣草紫", light: "#614A91", dark: "#B09EE0", desc: "伊犁花海" },
-  { id: "amber", name: "秋日胡杨", light: "#A66318", dark: "#E5B060", desc: "塔里木金秋" },
-  { id: "pine", name: "夏日草原", light: "#246B4F", dark: "#67C59A", desc: "那拉提雪山" },
+  {
+    id: "burgundy",
+    name: "金山绛红",
+    light: "#8B2638",
+    dark: "#D4586E",
+    desc: "天山远山",
+    introTitle: "金山绛红 · 天山远山",
+    intro: "水墨勾勒天山远影，绛红沉淀金山校韵。从东海之滨到天山脚下，这一抹温润的红，陪伴每位学子跨越山海、笃行致远。",
+  },
+  {
+    id: "tianshan",
+    name: "赛里木蓝",
+    light: "#245A8E",
+    dark: "#6EA8E5",
+    desc: "湖岸石碑",
+    introTitle: "赛里木湖",
+    intro: "赛里木湖——“净海”、“天池”，是天山海拔最高、面积最大的高山湖泊，也是大西洋暖湿气流最后眷顾的地方。愿这份澄澈与辽阔，常伴你在求学路上沉静思考。",
+  },
+  {
+    id: "ink",
+    name: "薰衣草紫",
+    light: "#614A91",
+    dark: "#B09EE0",
+    desc: "伊犁花海",
+    introTitle: "伊犁薰衣草",
+    intro: "伊犁霍城与普罗旺斯、富良野齐名，是世界三大薰衣草产地之一。微风拂过连绵花海，带来故乡盛夏的芬芳，也抚平备考时的微澜。",
+  },
+  {
+    id: "amber",
+    name: "秋日胡杨",
+    light: "#A66318",
+    dark: "#E5B060",
+    desc: "塔里木金秋",
+    introTitle: "塔里木胡杨",
+    intro: "塔里木河畔的胡杨林，生而千年不死，死而千年不倒，倒而千年不朽。在秋日金黄的光影里，愿你汲取这份扎根大漠的坚韧力量。",
+  },
+  {
+    id: "pine",
+    name: "夏日草原",
+    light: "#246B4F",
+    dark: "#67C59A",
+    desc: "那拉提雪山",
+    introTitle: "那拉提草原",
+    intro: "被誉为“空中草原”的那拉提夏牧场，雪山、云杉、溪流与毡房相映成趣。愿这抹充满生机的青绿，为你注满昂扬的青春朝气。",
+  },
 ];
 let currentMode = "light";
 let currentTheme = "burgundy";
@@ -130,7 +170,7 @@ function applyMountains(enabled, opts = {}) {
     } catch (e) {}
   }
   updateThemeButtons();
-  if (opts.notify) toast(mountainsEnabled ? "已开启背景远山" : "已隐藏背景远山");
+  if (opts.notify) toast(mountainsEnabled ? "已开启底部新疆风景装饰" : "已隐藏底部新疆风景装饰");
 }
 
 function getSavedMood() {
@@ -232,6 +272,28 @@ const SPECIAL_FESTIVALS = {
   "2029-02-27": ["元宵节", "灯暖春夜，元宵快乐"],
   "2029-06-16": ["端午节", "五月端阳，祝安康顺意"],
   "2029-09-22": ["中秋节", "月圆人安，中秋快乐"],
+};
+
+// 特殊节日首页开场欢迎语（渲染为：`${greet}，${姓名}`）
+const FESTIVAL_GREETINGS = {
+  元旦: "元旦快乐",
+  除夕: "除夕安康",
+  春节: "春节快乐",
+  元宵节: "元宵安康",
+  妇女节: "节日快乐",
+  诺鲁孜节: "诺鲁孜节快乐",
+  肉孜节: "肉孜节快乐",
+  劳动节: "劳动节快乐",
+  青年节: "五四快乐",
+  端午节: "端午安康",
+  古尔邦节: "古尔邦节快乐",
+  教师节: "教师节快乐",
+  开学季: "新学期加油",
+  中秋节: "中秋安康",
+  国庆节: "国庆快乐",
+  重阳节: "重阳安康",
+  高考加油: "高考加油",
+  期末季: "期末加油",
 };
 
 function getAmbientMood(tsMs = Date.now()) {
@@ -353,8 +415,14 @@ function getAmbientMood(tsMs = Date.now()) {
   }
   const seasonLabel = { spring: "春日", summer: "夏日", autumn: "秋日", winter: "冬日" }[seasonKey];
 
+  const timeGreet = greet;
+  const festGreet = chip ? FESTIVAL_GREETINGS[chip] || "" : "";
+  if (festGreet) greet = festGreet;
+
   return {
     greet,
+    timeGreet,
+    isFestival: Boolean(festGreet),
     daypart,
     slotLine,
     chip: chip || seasonLabel,
@@ -382,8 +450,14 @@ function updateThemeButtons() {
     const st = el.querySelector(".switch-state-text");
     if (st) st.textContent = moodEnabled ? "已开启" : "已关闭";
   });
+  const descBox = $("#theme-desc-box");
+  if (descBox) descBox.innerHTML = themeIntroHtml(currentTheme);
 }
 
+function themeIntroHtml(themeId) {
+  const t = THEME_PRESETS.find((x) => x.id === themeId) || THEME_PRESETS[0];
+  return `<div class="theme-desc-title">${esc(t.introTitle || t.name)}</div><p class="theme-desc-text">${esc(t.intro || "")}</p>`;
+}
 function themeSwatches() {
   return `<div class="theme-grid" role="radiogroup" aria-label="主题颜色">
     ${THEME_PRESETS.map(
@@ -573,6 +647,7 @@ const label = {
   todo: "我的待办",
   profile: "个人中心",
   settings: "设置",
+  weather: "天气",
   moderation: "信息管理",
 };
 const role = { student: "学生", teacher: "教师", admin: "管理员" };
@@ -617,6 +692,7 @@ const paths = {
   palette: "M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.2 0-1.1.9-2 2-2h2.3A4.7 4.7 0 0 0 21 9.8C21 6 17 3 12 3Z M7.5 11.5h.01 M10.5 7.5h.01 M14.5 7.5h.01 M17 11h.01",
   sparkles: "M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3Z M19 17l.9 2.1L22 20l-2.1.9L19 23l-.9-2.1L16 20l2.1-.9L19 17Z",
   shield: "M12 3l7 3v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3Z M9 12l2 2 4-4",
+  weather: "M6.5 18h11a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.6 8.4 3.8 3.8 0 0 0 6.5 18Z M12 3v1.5 M5.6 5.6l1.1 1.1 M18.4 5.6l-1.1 1.1",
 };
 
 const icon = (k) =>
@@ -1299,6 +1375,12 @@ function shell(tab, body, opts = {}) {
     .join("");
 
   const extraSideNav =
+    btn(
+      "go:weather",
+      `${icon("weather")}<span class="nav-label-full">天气</span><span class="nav-label-short">天气</span>`,
+      "nav-btn" + (tab === "weather" ? " active" : ""),
+      `data-nav-key="weather"${tab === "weather" ? ' aria-current="page"' : ""}`,
+    ) +
     (canModerate()
       ? btn(
           "go:moderation",
@@ -1526,19 +1608,19 @@ function loginWeatherHtml() {
 function heroWeatherRailHtml() {
   const s = getWeatherSummary(weatherState);
   if (!s) {
-    return `<button type="button" class="hero-weather-rail" data-action="open-weather" aria-label="查看一周天气">
+    return `<button type="button" class="hero-weather-rail" data-action="go:weather" aria-label="打开天气详情页">
       <span class="hw-top">${weatherSvg("cloud")}<b>--°</b></span>
       <span class="hw-cond">上海金山</span>
       <span class="hw-range muted">加载中…</span>
-      <span class="hw-link">一周天气 ›</span>
+      <span class="hw-link">天气详情 ›</span>
     </button>`;
   }
-  return `<button type="button" class="hero-weather-rail" data-action="open-weather" aria-label="查看一周天气与穿衣详情">
+  return `<button type="button" class="hero-weather-rail" data-action="go:weather" aria-label="打开天气详情页与出行穿衣建议">
     <span class="hw-top">${weatherSvg(s.kind)}<b>${s.temp}°</b></span>
     <span class="hw-cond">${esc(s.label)} · ${esc(s.place === "上海金山" ? "金山" : s.place)}</span>
     <span class="hw-range">${s.tmin}° / ${s.tmax}°</span>
     <span class="hw-lines" aria-hidden="true"><i></i><i></i><i></i></span>
-    <span class="hw-link">一周天气 ›</span>
+    <span class="hw-link">天气详情 ›</span>
   </button>`;
 }
 
@@ -1561,6 +1643,147 @@ function paintWeatherSlots() {
   if (railSlot) railSlot.innerHTML = heroWeatherRailHtml();
   const adviceSlot = $("#hero-advice-slot");
   if (adviceSlot) adviceSlot.innerHTML = heroAdviceHtml();
+  const wpSlot = $("#weather-page-root");
+  if (wpSlot) wpSlot.innerHTML = weatherPageInnerHtml(weatherState);
+}
+
+function weatherPageInnerHtml(data) {
+  const api = window.HLY_WEATHER;
+  const d = api?.buildWeatherDetail?.(data);
+  if (!d) {
+    return `<section class="card wp-empty"><p class="muted">正在获取天气与出行建议…</p></section>`;
+  }
+  const days = data?.daily?.time || [];
+  const weekday = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+  const allMin = Math.min(...(data.daily.temperature_2m_min || [d.tmin]).map(Number));
+  const allMax = Math.max(...(data.daily.temperature_2m_max || [d.tmax]).map(Number));
+  const span = Math.max(1, allMax - allMin);
+
+  const hourlyHtml = d.hourly
+    .map(
+      (h) => `<div class="wp-hour-item${h.isNow ? " is-now" : ""}">
+        <span class="wp-hour-time">${esc(h.label)}</span>
+        ${weatherSvg(h.kind)}
+        <b class="wp-hour-temp">${h.temp}°</b>
+        <span class="wp-hour-rain">${h.rain >= 20 ? h.rain + "%" : "·"}</span>
+      </div>`,
+    )
+    .join("");
+
+  const weekRows = days
+    .map((dateStr, i) => {
+      const dt = new Date(dateStr + "T12:00:00");
+      const dayName = i === 0 ? "今天" : i === 1 ? "明天" : weekday[dt.getDay()];
+      const code = Number(data.daily.weather_code?.[i] ?? 2);
+      const hi = Math.round(Number(data.daily.temperature_2m_max?.[i] ?? 0));
+      const lo = Math.round(Number(data.daily.temperature_2m_min?.[i] ?? 0));
+      const pr = Math.round(Number(data.daily.precipitation_probability_max?.[i] ?? 0));
+      const leftPct = Math.max(0, Math.round(((lo - allMin) / span) * 100));
+      const widthPct = Math.max(12, Math.round(((hi - lo) / span) * 100));
+      return `<div class="wp-day-row${i === 0 ? " is-today" : ""}">
+        <div class="wp-day-name"><b>${dayName}</b><small class="muted">${dateStr.slice(5)}</small></div>
+        <div class="wp-day-cond">${weatherSvg(api.weatherIconKind(code))}<span>${esc(api.weatherCodeLabel(code))}</span></div>
+        <div class="wp-day-rain">${pr >= 15 ? pr + "%" : ""}</div>
+        <div class="wp-day-range">
+          <span class="wp-lo muted">${lo}°</span>
+          <span class="wp-bar-track"><i class="wp-bar-fill" style="left:${leftPct}%;width:${Math.min(100 - leftPct, widthPct)}%;"></i></span>
+          <b class="wp-hi">${hi}°</b>
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  const indicesHtml = d.indices
+    .map(
+      (idx) => `<div class="wp-index-card">
+        <span class="wp-idx-label muted">${esc(idx.label)}</span>
+        <b class="wp-idx-value">${esc(idx.value)}</b>
+        <small class="muted">${esc(idx.note)}</small>
+      </div>`,
+    )
+    .join("");
+
+  const sourceText = d.isFallback ? "离线示例数据 · 当前未连接气象源" : "实时数据 · 经本站天气代理（Open-Meteo）";
+  const updTime = data.updatedAt ? new Date(data.updatedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : "";
+
+  return `
+  <div class="weather-page stack">
+    <section class="card wp-hero">
+      <div class="hero-campus-bg" aria-hidden="true"></div>
+      <div class="wp-hero-inner">
+        <div class="wp-hero-top">
+          <span class="wp-loc-badge">${esc(d.location)}</span>
+          <span class="wp-src muted">${esc(sourceText)}${updTime ? " · 更新于 " + updTime : ""}</span>
+          <div class="space"></div>
+          ${btn("refresh-weather", `${icon("refresh")}<span>刷新</span>`, "soft")}
+        </div>
+        <div class="wp-hero-main">
+          <div class="wp-temp-cluster">
+            ${weatherSvg(d.kind)}
+            <strong>${d.temp}°</strong>
+          </div>
+          <div class="wp-cond-meta">
+            <h2>${esc(d.label)}</h2>
+            <p>最高 ${d.tmax}° · 最低 ${d.tmin}° · 体感 ${d.feelsLike}°</p>
+            <div class="wp-hero-pills">
+              <span>降水 ${d.rain}%</span>
+              <span>湿度 ${d.humidity}%</span>
+              <span>${esc(d.windLevel.level)} ${d.wind} km/h</span>
+            </div>
+          </div>
+        </div>
+        <p class="wp-hero-summary">${esc(d.advice)}</p>
+      </div>
+    </section>
+
+    <section class="wp-advice-grid">
+      <article class="card wp-advice-card">
+        <div class="wp-advice-head">
+          <span class="wp-pill">穿衣建议</span>
+          <h3>${esc(d.clothing.title)}</h3>
+        </div>
+        <ul class="wp-advice-list">
+          ${d.clothing.items.map((t) => `<li>${esc(t)}</li>`).join("")}
+        </ul>
+      </article>
+      <article class="card wp-advice-card">
+        <div class="wp-advice-head">
+          <span class="wp-pill is-travel">出行建议</span>
+          <h3>${esc(d.travel.title)}</h3>
+        </div>
+        <ul class="wp-advice-list">
+          ${d.travel.items.map((t) => `<li>${esc(t)}</li>`).join("")}
+        </ul>
+      </article>
+    </section>
+
+    <section class="card wp-section">
+      <div class="wp-sec-head">
+        <h3>今日时段变化</h3>
+        <small class="muted">基于实况与今日高低温估算</small>
+      </div>
+      <div class="wp-hourly-strip">${hourlyHtml}</div>
+    </section>
+
+    <section class="card wp-section">
+      <div class="wp-sec-head">
+        <h3>未来 7 天预报</h3>
+        <small class="muted">温度区间条按本周最低 / 最高温归一化</small>
+      </div>
+      <div class="wp-week-list">${weekRows}</div>
+    </section>
+
+    <section class="wp-indices-grid">${indicesHtml}</section>
+  </div>`;
+}
+
+function weatherView() {
+  if (!weatherState && window.HLY_WEATHER) {
+    weatherState = window.HLY_WEATHER.getCached();
+  }
+  const body = `<div id="weather-page-root">${weatherPageInnerHtml(weatherState)}</div>`;
+  shell("weather", body, { title: "天气", back: "home" });
+  ensureWeatherLoaded();
 }
 
 function ensureWeatherLoaded(force = false) {
@@ -1738,7 +1961,7 @@ function hero() {
       <div class="hero-main-top">
         <div class="hero-copy">
           <small>${icon("calendar")}${todayStr()}${moodEnabled ? `<span class="term-chip${mood.isTerm ? " is-term" : ""}">${esc(mood.chip)}</span>` : ""}</small>
-          <h1>${mood.greet}，${esc(me.name)}</h1>
+          <h1>${esc(moodEnabled ? mood.greet : mood.timeGreet)}，${esc(me.name)}</h1>
           <p class="hero-sub-meta">${subMeta}</p>
           ${subMood ? `<p class="hero-sub-mood">${esc(subMood)}</p>` : ""}
         </div>
@@ -1936,12 +2159,6 @@ function aboutView() {
             </div>
           </div>
           <p class="about-intro">本系统致力于通过数字化、信息化与智能化技术，构建高效、便捷、安全的学生综合管理平台。系统集学生信息管理、考勤记录、通知发布、活动管理及数据统计等功能于一体，优化日常管理流程，提升校园管理效率，推动学生管理工作的数字化转型。</p>
-          <div class="about-tags">
-            <span class="about-tag">华为擎云 C5e 适配</span>
-            <span class="about-tag">横竖屏自适应</span>
-            <span class="about-tag">弱网草稿暂存</span>
-            <span class="about-tag">校园内网部署</span>
-          </div>
         </div>
       </section>
 
@@ -1951,8 +2168,14 @@ function aboutView() {
         <small>由金山中学民族教育管理办公室监制</small>
         <footer>
           <h2>技术支持</h2>
-          <div class="credit-vendor"><span class="credit-vendor-ico is-mono"><img src="/static/vendor/openai.svg" alt="ChatGPT"></span><b>OpenAI</b></div>
-          <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/gemini-color.svg" alt="Gemini"></span><b>Google</b></div>
+          <div class="credit-vendors-grid">
+            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/python.svg" alt="Python"></span><b>Python</b></div>
+            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/open-meteo.svg" alt="Open-Meteo"></span><b>Open-Meteo</b></div>
+            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/fastapi.svg" alt="FastAPI"></span><b>FastAPI</b></div>
+            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/sqlite.svg" alt="SQLite"></span><b>SQLite</b></div>
+            <div class="credit-vendor"><span class="credit-vendor-ico is-mono"><img src="/static/vendor/openai.svg" alt="ChatGPT"></span><b>OpenAI</b></div>
+            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/gemini-color.svg" alt="Gemini"></span><b>Google</b></div>
+          </div>
         </footer>
       </section>
     </div>
@@ -1982,12 +2205,13 @@ function settingsView() {
       <div class="setting-block">
         <div class="setting-label">主题颜色</div>
         ${themeSwatches()}
+        <div id="theme-desc-box" class="theme-desc-box" aria-live="polite">${themeIntroHtml(currentTheme)}</div>
       </div>
 
       <div class="setting-row">
         <div>
-          <b>背景远山装饰</b>
-          <small class="muted" style="display:block;">在全站页面底部展示淡淡的天山远景</small>
+          <b>装饰开关</b>
+          <small class="muted" style="display:block;">在全站页面底部展示淡淡的新疆风景</small>
         </div>
         <button type="button" class="toggle-switch${mountainsEnabled ? " is-on" : ""}" role="switch" aria-checked="${mountainsEnabled}" data-action="toggle-mountains">
           <span class="switch-state-text">${mountainsEnabled ? "已开启" : "已隐藏"}</span>
@@ -4122,6 +4346,7 @@ async function render() {
   if (!me) return loginView();
   if (me.must_change || page === "password") return passwordView();
   if (page === "profile") return profile();
+  if (page === "weather") return weatherView();
   if (page === "scheduled" && !student()) return scheduledView(rev);
   if (page === "accounts" && canManage()) return accountView(rev);
   if (page === "moderation" && canModerate()) return moderationView(rev);
@@ -4138,7 +4363,7 @@ async function render() {
   }
   if (page === "detail" && /^\d+$/.test(k)) return detail(k, back, rev);
   if (page === "message" && /^\d+$/.test(k)) return message(k, back, rev);
-  if (root.querySelector(".shell") && ["home", "news", "notice", "tools", "feedback"].includes(page || "home")) {
+  if (root.querySelector(".shell") && ["home", "news", "notice", "tools", "feedback", "weather"].includes(page || "home")) {
     syncNavActive(page || "home");
   }
   counts = await api("home");
@@ -4417,6 +4642,11 @@ async function action(el) {
   if (key === "page") return loadAccounts(+value);
   if (key === "batch") return batch(value);
   if (key === "open-weather") return openWeatherDialog();
+  if (key === "refresh-weather") {
+    toast("正在刷新最新天气…");
+    ensureWeatherLoaded(true);
+    return;
+  }
   if (key === "recall-post") {
     if (!confirm("确认撤回并删除这条内容？撤回后已发收件箱记录将一并撤销。")) return;
     await api("posts/" + value, null, "DELETE");
