@@ -10,11 +10,51 @@ const THEME_KEY = "hly_theme";
 const MOUNTAINS_KEY = "hly_mountains";
 const MOOD_KEY = "hly_mood";
 const THEME_PRESETS = [
-  { id: "burgundy", name: "金山绛红", light: "#8B2638", dark: "#D4586E", desc: "天山远山" },
-  { id: "tianshan", name: "赛里木蓝", light: "#245A8E", dark: "#6EA8E5", desc: "湖面远山" },
-  { id: "ink", name: "薰衣草紫", light: "#614A91", dark: "#B09EE0", desc: "伊犁花海" },
-  { id: "amber", name: "秋日胡杨", light: "#A66318", dark: "#E5B060", desc: "塔里木金秋" },
-  { id: "pine", name: "夏日草原", light: "#246B4F", dark: "#67C59A", desc: "那拉提雪山" },
+  {
+    id: "burgundy",
+    name: "金山绛红",
+    light: "#8B2638",
+    dark: "#D4586E",
+    desc: "天山远山",
+    introTitle: "金山绛红 · 天山远山",
+    intro: "水墨勾勒天山远影，绛红沉淀金山校韵。从东海之滨到天山脚下，这一抹温润的红，陪伴每位学子跨越山海、笃行致远。",
+  },
+  {
+    id: "tianshan",
+    name: "赛里木蓝",
+    light: "#245A8E",
+    dark: "#6EA8E5",
+    desc: "湖岸石碑",
+    introTitle: "赛里木湖",
+    intro: "赛里木湖——“净海”、“天池”，是天山海拔最高、面积最大的高山湖泊，也是大西洋暖湿气流最后眷顾的地方。愿这份澄澈与辽阔，常伴你在求学路上沉静思考。",
+  },
+  {
+    id: "ink",
+    name: "薰衣草紫",
+    light: "#614A91",
+    dark: "#B09EE0",
+    desc: "伊犁花海",
+    introTitle: "伊犁薰衣草",
+    intro: "伊犁霍城与普罗旺斯、富良野齐名，是世界三大薰衣草产地之一。微风拂过连绵花海，带来故乡盛夏的芬芳，也抚平备考时的微澜。",
+  },
+  {
+    id: "amber",
+    name: "秋日胡杨",
+    light: "#A66318",
+    dark: "#E5B060",
+    desc: "塔里木金秋",
+    introTitle: "塔里木胡杨",
+    intro: "塔里木河畔的胡杨林，生而千年不死，死而千年不倒，倒而千年不朽。在秋日金黄的光影里，愿你汲取这份扎根大漠的坚韧力量。",
+  },
+  {
+    id: "pine",
+    name: "夏日草原",
+    light: "#246B4F",
+    dark: "#67C59A",
+    desc: "那拉提雪山",
+    introTitle: "那拉提草原",
+    intro: "被誉为“空中草原”的那拉提夏牧场，雪山、云杉、溪流与毡房相映成趣。愿这抹充满生机的青绿，为你注满昂扬的青春朝气。",
+  },
 ];
 let currentMode = "light";
 let currentTheme = "burgundy";
@@ -130,7 +170,7 @@ function applyMountains(enabled, opts = {}) {
     } catch (e) {}
   }
   updateThemeButtons();
-  if (opts.notify) toast(mountainsEnabled ? "已开启背景远山" : "已隐藏背景远山");
+  if (opts.notify) toast(mountainsEnabled ? "已开启底部新疆风景装饰" : "已隐藏底部新疆风景装饰");
 }
 
 function getSavedMood() {
@@ -232,6 +272,28 @@ const SPECIAL_FESTIVALS = {
   "2029-02-27": ["元宵节", "灯暖春夜，元宵快乐"],
   "2029-06-16": ["端午节", "五月端阳，祝安康顺意"],
   "2029-09-22": ["中秋节", "月圆人安，中秋快乐"],
+};
+
+// 特殊节日首页开场欢迎语（渲染为：`${greet}，${姓名}`）
+const FESTIVAL_GREETINGS = {
+  元旦: "元旦快乐",
+  除夕: "除夕安康",
+  春节: "春节快乐",
+  元宵节: "元宵安康",
+  妇女节: "节日快乐",
+  诺鲁孜节: "诺鲁孜节快乐",
+  肉孜节: "肉孜节快乐",
+  劳动节: "劳动节快乐",
+  青年节: "五四快乐",
+  端午节: "端午安康",
+  古尔邦节: "古尔邦节快乐",
+  教师节: "教师节快乐",
+  开学季: "新学期加油",
+  中秋节: "中秋安康",
+  国庆节: "国庆快乐",
+  重阳节: "重阳安康",
+  高考加油: "高考加油",
+  期末季: "期末加油",
 };
 
 function getAmbientMood(tsMs = Date.now()) {
@@ -353,8 +415,14 @@ function getAmbientMood(tsMs = Date.now()) {
   }
   const seasonLabel = { spring: "春日", summer: "夏日", autumn: "秋日", winter: "冬日" }[seasonKey];
 
+  const timeGreet = greet;
+  const festGreet = chip ? FESTIVAL_GREETINGS[chip] || "" : "";
+  if (festGreet) greet = festGreet;
+
   return {
     greet,
+    timeGreet,
+    isFestival: Boolean(festGreet),
     daypart,
     slotLine,
     chip: chip || seasonLabel,
@@ -382,8 +450,14 @@ function updateThemeButtons() {
     const st = el.querySelector(".switch-state-text");
     if (st) st.textContent = moodEnabled ? "已开启" : "已关闭";
   });
+  const descBox = $("#theme-desc-box");
+  if (descBox) descBox.innerHTML = themeIntroHtml(currentTheme);
 }
 
+function themeIntroHtml(themeId) {
+  const t = THEME_PRESETS.find((x) => x.id === themeId) || THEME_PRESETS[0];
+  return `<div class="theme-desc-title">${esc(t.introTitle || t.name)}</div><p class="theme-desc-text">${esc(t.intro || "")}</p>`;
+}
 function themeSwatches() {
   return `<div class="theme-grid" role="radiogroup" aria-label="主题颜色">
     ${THEME_PRESETS.map(
@@ -1887,7 +1961,7 @@ function hero() {
       <div class="hero-main-top">
         <div class="hero-copy">
           <small>${icon("calendar")}${todayStr()}${moodEnabled ? `<span class="term-chip${mood.isTerm ? " is-term" : ""}">${esc(mood.chip)}</span>` : ""}</small>
-          <h1>${mood.greet}，${esc(me.name)}</h1>
+          <h1>${esc(moodEnabled ? mood.greet : mood.timeGreet)}，${esc(me.name)}</h1>
           <p class="hero-sub-meta">${subMeta}</p>
           ${subMood ? `<p class="hero-sub-mood">${esc(subMood)}</p>` : ""}
         </div>
@@ -2131,12 +2205,13 @@ function settingsView() {
       <div class="setting-block">
         <div class="setting-label">主题颜色</div>
         ${themeSwatches()}
+        <div id="theme-desc-box" class="theme-desc-box" aria-live="polite">${themeIntroHtml(currentTheme)}</div>
       </div>
 
       <div class="setting-row">
         <div>
-          <b>背景远山装饰</b>
-          <small class="muted" style="display:block;">在全站页面底部展示淡淡的天山远景</small>
+          <b>装饰开关</b>
+          <small class="muted" style="display:block;">在全站页面底部展示淡淡的新疆风景</small>
         </div>
         <button type="button" class="toggle-switch${mountainsEnabled ? " is-on" : ""}" role="switch" aria-checked="${mountainsEnabled}" data-action="toggle-mountains">
           <span class="switch-state-text">${mountainsEnabled ? "已开启" : "已隐藏"}</span>
